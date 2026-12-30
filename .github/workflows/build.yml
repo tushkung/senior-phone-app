@@ -1,6 +1,6 @@
 name: build
 on: { push: { branches: ['**'] }, workflow_dispatch: {} }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -23,3 +23,9 @@ jobs:
         with: { name: reports, path: app/build/reports }
       - uses: actions/upload-artifact@v4
         with: { name: senior-phone-apk, path: out, if-no-files-found: error }
+      - name: Put the unsigned APK on the apk branch
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cd out && git init -q -b apk
+          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "unsigned build of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" apk
