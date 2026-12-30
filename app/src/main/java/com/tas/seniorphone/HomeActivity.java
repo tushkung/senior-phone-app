@@ -79,8 +79,11 @@ public class HomeActivity extends Activity {
         java.util.List<Store.Person> on = new java.util.ArrayList<>();
         for (int i = 0; i < Store.PEOPLE; i++) if (s.person(i).on) on.add(s.person(i));
         if (on.isEmpty()) {
-            TextView t = u.text("ให้ผู้ดูแลตั้งค่าก่อน\nใช้สองนิ้วกดค้างที่นาฬิกาด้านบน 3 วินาที", 22, u.ink);
+            TextView t = u.text("ให้ผู้ดูแลตั้งค่าก่อน\nครั้งต่อไปใช้สองนิ้วกดค้างที่นาฬิกาด้านบน 3 วินาที", 22, u.ink);
             body.addView(t, new LinearLayout.LayoutParams(-1, 0, 3));
+            LinearLayout set = u.button(0, "เริ่มตั้งค่า", null, u.card, u.ink, 28);
+            set.setOnClickListener(v -> startActivity(new Intent(this, CareActivity.class)));
+            body.addView(set, u.lp(-1, 0, 1, 10));
         } else if (!u.light) {
             for (Store.Person p : on) body.addView(person(p, false), u.lp(-1, 0, 1, 10));
         } else {

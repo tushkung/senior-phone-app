@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 
 /** Everything the caregiver sets. PIN first; leaving the page locks it again. */
 public class CareActivity extends Activity {
-    private static final int PHOTO = 100, VOICE = 200, ROLE = 300;
+    private static final int PHOTO = 100, VOICE = 200, ROLE = 300, SETUP = 400;
     private Store s;
     private LinearLayout list;
     private boolean open, away, working;
@@ -165,6 +165,7 @@ public class CareActivity extends Activity {
             button("อนุญาตให้เตือนยาตรงเวลา", () -> leave(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())), 0));
 
         text("2. คนบนปุ่ม", 20, true);
+        button("นำเข้าไฟล์ตั้งค่า (ใส่ชื่อ เบอร์ และรูปครบในครั้งเดียว)", () -> leave(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), SETUP));
         for (int i = 0; i < Store.PEOPLE; i++) person(i);
 
         text("3. เตือนยาหรือหยอดตา", 20, true);
@@ -265,6 +266,11 @@ public class CareActivity extends Activity {
         }).show();
     }
 
+    private String version() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (PackageManager.NameNotFoundException e) { return "?"; }
+    }
+
     private String diagnostics() {
         TelephonyManager t = getSystemService(TelephonyManager.class);
         int sim = t.getSimState();
@@ -272,7 +278,7 @@ public class CareActivity extends Activity {
         android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
         boolean plane = Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
         return "รุ่น: " + Build.MODEL + " / Android " + Build.VERSION.RELEASE
-            + "\nแอปเวอร์ชัน: 0.1.0"
+            + "\nแอปเวอร์ชัน: " + version()
             + "\nซิม: " + (sim == TelephonyManager.SIM_STATE_READY ? "พร้อม" : "ไม่พร้อม (" + sim + ")")
             + "\nโหมดเครื่องบิน: " + (plane ? "เปิดอยู่ ต้องปิด" : "ปิด")
             + "\nสิทธิ์โทรออก: " + (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED ? "ได้แล้ว" : "ยังไม่ได้ ให้ตั้งเป็นแอปโทรศัพท์หลัก")
@@ -292,6 +298,7 @@ public class CareActivity extends Activity {
             try {
                 if (code >= PHOTO && code < PHOTO + Store.PEOPLE) s.importPhoto(code - PHOTO, u);
                 else if (code >= VOICE && code < VOICE + Store.REMINDERS) s.importVoice(code - VOICE, u);
+                else if (code == SETUP) { s.importSetup(u); said = "ตั้งค่าครบทุกคนแล้ว"; }
             } catch (IOException | RuntimeException e) { said = "เปิดไฟล์นี้ไม่ได้ ลองไฟล์อื่น"; }
             String t = said;
             runOnUiThread(() -> { if (isFinishing() || isDestroyed()) return; toast(t); if (open) page(); });

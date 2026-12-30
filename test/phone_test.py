@@ -1,0 +1,263 @@
+"""Drives the real app on an Android 12 emulator with made-up people. Never uses real numbers and never calls 1669."""
+import os, re, subprocess, time
+from datetime import datetime, timedelta
+import xml.etree.ElementTree as ET
+
+PKG = 'com.tas.seniorphone'
+OUT = 'shots'
+os.makedirs(OUT, exist_ok=True)
+N1, N2, N3, N4, STRANGER = '0800000001', '0800000002', '0800000003', '0800000004', '0899999999'
+results = []
+
+
+def adb(*a, ok=True, t=60):
+    r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=t)
+    return (r.stdout + (r.stderr if not ok else '')).strip()
+
+
+def sh(c, t=60): return adb('shell', c, t=t)
+
+
+def shot(name):
+    with open(f'{OUT}/{name}.png', 'wb') as f:
+        f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+
+
+def nodes():
+    for _ in range(6):
+        sh('uiautomator dump /sdcard/u.xml')
+        x = sh('cat /sdcard/u.xml')
+        if '<hierarchy' in x:
+            try: return list(ET.fromstring(x[x.index('<?xml'):]).iter('node'))
+            except (ET.ParseError, ValueError): pass
+        time.sleep(1)
+    return []
+
+
+def find(text, clickable=False):
+    for n in nodes():
+        if text in n.get('text', '') or text in n.get('content-desc', ''):
+            if clickable and n.get('clickable') != 'true': continue
+            return [int(v) for v in re.findall(r'\d+', n.get('bounds'))]
+
+
+def wait(text, sec=12, clickable=False):
+    end = time.time() + sec
+    while time.time() < end:
+        b = find(text, clickable)
+        if b: return b
+        time.sleep(.5)
+
+
+def tap(text, hold=0, sec=12):
+    b = wait(text, sec, True)
+    if not b: raise AssertionError('not on screen: ' + text)
+    time.sleep(.8)  # the app ignores taps right after a page changes
+    x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    sh(f'input swipe {x} {y} {x} {y} {hold}' if hold else f'input tap {x} {y}')
+
+
+def calls():
+    """Live calls as the modem sees them."""
+    return [l for l in adb('emu', 'gsm', 'list').splitlines() if 'bound' in l]
+
+
+def until(f, sec=12):
+    end = time.time() + sec
+    while time.time() < end:
+        if f(): return True
+        time.sleep(.5)
+    return False
+
+
+def check(name, f):
+    try:
+        r = f()
+        good = r is None or bool(r)
+        note = ''
+    except Exception as e:
+        good, note = False, f'{type(e).__name__}: {e}'
+    results.append((good, name, note))
+    print(('PASS ' if good else 'FAIL ') + name, note, flush=True)
+    if not good: shot('FAIL-' + re.sub(r'\W+', '-', name)[:50])
+    return good
+
+
+def prefs(**extra):
+    p = {'light': False, 'autoSpeaker': True, 'speakCaller': True, 'speakBattery': False, 'real1669': False}
+    rows = ''
+    for i, (n, num, hold) in enumerate([('หนึ่ง', N1, 0), ('สอง', N2, 1), ('สาม', N3, 0), ('สี่', N4, 0)]):
+        rows += f'<string name="name{i}">{n}</string><string name="num{i}">{num}</string><boolean name="hold{i}" value="{"true" if hold else "false"}"/><boolean name="on{i}" value="true"/>'
+    p.update(extra)
+    for k, v in p.items():
+        rows += f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
+    with open('/tmp/senior.xml', 'w') as f:
+        f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>{rows}</map>\n')
+    sh(f'am force-stop {PKG}')
+    d = f'/data/data/{PKG}/shared_prefs'
+    adb('push', '/tmp/senior.xml', '/data/local/tmp/senior.xml')
+    sh(f'mkdir -p {d}; cp /data/local/tmp/senior.xml {d}/senior.xml; chown -R $(stat -c %u:%g /data/data/{PKG}) {d}; chmod 660 {d}/senior.xml; restorecon -R /data/data/{PKG}')
+
+
+def home():
+    sh('input keyevent WAKEUP; wm dismiss-keyguard; input keyevent HOME')
+    assert wait('โทรหา หนึ่ง'), 'home page did not open'
+
+
+def hang_all():
+    for n in (N1, N2, N3, N4, STRANGER): adb('emu', 'gsm', 'cancel', n)
+    until(lambda: not calls())
+    time.sleep(3)
+
+
+def crashed():
+    return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if PKG in l]
+
+
+adb('root'); time.sleep(3); adb('wait-for-device')
+sh('wm size 720x1600; wm density 320; settings put system screen_off_timeout 600000; locksettings set-disabled true')
+print(adb('install', '-r', '-g', 'app/build/outputs/apk/debug/app-debug.apk', ok=False))
+sh(f'am start -n {PKG}/.HomeActivity')
+check('first run shows a setup button', lambda: wait('เริ่มตั้งค่า'))
+shot('00-first-run')
+prefs()
+print(sh(f'cmd role add-role-holder android.app.role.DIALER {PKG}; cmd role add-role-holder android.app.role.HOME {PKG}'))
+check('gets the phone app role', lambda: PKG in sh('cmd role get-role-holders android.app.role.DIALER'))
+check('gets the home role', lambda: PKG in sh('cmd role get-role-holders android.app.role.HOME'))
+check('home button opens our page', home)
+shot('01-home-A')
+
+
+def all_visible():
+    for t in ('โทรหา หนึ่ง', 'โทรหา สอง', 'โทรหา สาม', 'โทรหา สี่', '1669', 'ไฟฉาย'):
+        b = find(t, True)
+        assert b and b[3] <= 1600 and b[3] - b[1] >= 90, f'{t} {b}'
+check('all buttons fit on one screen', all_visible)
+check('back stays on home', lambda: (sh('input keyevent BACK'), time.sleep(1), find('โทรหา หนึ่ง'))[2])
+
+
+def outgoing():
+    home(); tap('โทรหา หนึ่ง')
+    assert until(lambda: any(N1 in c for c in calls())), calls()
+    assert wait('วางสาย', clickable=True), 'no hang up button'
+    shot('02-calling')
+    adb('emu', 'gsm', 'accept', N1)
+    assert wait('กำลังคุย'), 'not shown as connected'
+    shot('03-talking')
+check('tap calls that person and shows the call page', outgoing)
+check('speaker is on by itself', lambda: wait('เปิดอยู่', 4))
+
+
+def speaker():
+    tap('ลำโพง'); assert wait('ปิดอยู่', 5), 'did not turn off'
+    tap('ลำโพง'); assert wait('เปิดอยู่', 5), 'did not turn on'
+check('speaker button turns off and on', speaker)
+
+
+def leave_and_return():
+    sh('input keyevent HOME'); assert wait('กลับไปคุยสาย'), 'no way back'
+    shot('04-home-during-call')
+    assert find('1669', True), '1669 hidden during a call'
+    tap('กลับไปคุยสาย'); assert wait('กำลังคุย')
+check('1669 stays reachable during a call', leave_and_return)
+check('hang up ends the call and returns home', lambda: (tap('วางสาย'), until(lambda: not calls()), wait('โทรหา หนึ่ง'))[1:] and not calls())
+hang_all()
+
+
+def short_press():
+    home(); tap('โทรหา สอง'); time.sleep(3); assert not calls(), calls()
+check('short tap on a hold button does not call', short_press)
+
+
+def long_press():
+    home(); tap('โทรหา สอง', hold=1500)
+    assert until(lambda: any(N2 in c for c in calls())), calls()
+    assert len(calls()) == 1, calls()
+check('press and hold calls once', long_press)
+hang_all()
+
+
+def double_tap():
+    home(); b = wait('โทรหา สาม', clickable=True); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    time.sleep(1); sh(f'input tap {x} {y}; input tap {x} {y}; input tap {x} {y}'); time.sleep(4)
+    assert len(calls()) == 1, calls()
+check('rapid taps make one call', double_tap)
+hang_all()
+
+
+def incoming():
+    home(); sh('input keyevent SLEEP'); time.sleep(2)
+    adb('emu', 'gsm', 'call', N3)
+    assert wait('รับสาย', 15, True), 'no answer button'
+    assert find('สาม'), 'caller not recognised'
+    shot('05-incoming')
+    tap('รับสาย')
+    assert wait('กำลังคุย'), 'not connected'
+    shot('06-answered')
+    tap('วางสาย'); assert until(lambda: not calls()), calls()
+check('incoming call with the screen off: photo page, answer, hang up', incoming)
+hang_all()
+
+
+def stranger():
+    home(); adb('emu', 'gsm', 'call', STRANGER)
+    assert wait('ไม่รู้จัก', 15); shot('07-stranger')
+    tap('ไม่รับ'); assert until(lambda: not calls()), calls()
+check('unknown caller is not shown as family, can be refused', stranger)
+hang_all()
+
+
+def waiting():
+    home(); tap('โทรหา หนึ่ง'); assert until(lambda: calls()); adb('emu', 'gsm', 'accept', N1); assert wait('กำลังคุย')
+    adb('emu', 'gsm', 'call', N4); assert wait('รับสาย', 15, True) and find('สี่'); shot('08-second-call')
+    tap('ไม่รับ'); assert wait('กำลังคุย') and find('หนึ่ง'), 'first call not shown again'
+    left = calls(); assert any(N1 in c for c in left), left
+check('second call can be refused without losing the first', waiting)
+hang_all()
+
+
+def sos():
+    home(); tap('1669'); assert wait('โทร 1669', clickable=True); shot('09-1669-confirm')
+    tap('โทร 1669'); assert wait('ไม่ได้โทร 1669 จริง'); shot('10-1669-test-mode')
+    time.sleep(2); assert not calls(), calls()
+check('1669 needs two steps and never calls in test mode', sos)
+
+
+def layout_b():
+    prefs(light=True); home(); shot('11-home-B'); all_visible()
+check('layout B fits on one screen', layout_b)
+
+
+def reminder():
+    t = datetime.strptime(sh('date +%H:%M'), '%H:%M') + timedelta(minutes=2)
+    prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home(); sh('input keyevent SLEEP')
+    assert wait('ทำแล้ว', 150, True), 'did not appear'
+    shot('12-reminder'); tap('ทำแล้ว'); time.sleep(2)
+    assert 'ReminderService' not in sh(f'dumpsys activity services {PKG}'), 'still playing'
+check('medicine reminder wakes the screen and stops when pressed', reminder)
+
+
+def reminder_call():
+    t = datetime.strptime(sh('date +%H:%M'), '%H:%M') + timedelta(minutes=2)
+    prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home()
+    assert wait('ทำแล้ว', 150, True); adb('emu', 'gsm', 'call', N1)
+    assert wait('รับสาย', 15, True), 'call hidden by the reminder'
+    assert until(lambda: 'ReminderService' in sh('dumpsys alarm'), 5), 'reminder not set again'
+    tap('ไม่รับ')
+check('a call interrupts the reminder, which is set again', reminder_call)
+hang_all()
+
+
+def reboot():
+    prefs(); home(); adb('reboot'); time.sleep(20); adb('wait-for-device', t=240)
+    assert until(lambda: sh('getprop sys.boot_completed') == '1', 240); time.sleep(15); adb('root'); time.sleep(3); adb('wait-for-device')
+    assert wait('โทรหา หนึ่ง', 60), 'not on our page after restart'
+    shot('13-after-restart')
+    adb('emu', 'gsm', 'call', N1); assert wait('รับสาย', 20, True), 'no incoming page after restart'; tap('ไม่รับ')
+check('after a restart our page opens and calls still arrive', reboot)
+check('no crash', lambda: not crashed())
+print('\n'.join(crashed()))
+with open(f'{OUT}/results.txt', 'w') as f:
+    for g, n, note in results: f.write(('PASS ' if g else 'FAIL ') + n + (' | ' + note if note else '') + '\n')
+    f.write(adb('logcat', '-d', '-b', 'crash')[-6000:])
+raise SystemExit(0 if all(r[0] for r in results) else 1)

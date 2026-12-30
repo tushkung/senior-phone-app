@@ -91,12 +91,67 @@ final class Store {
             d.setCrop(new Rect(x, y, x + 480, y + 480));
             d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
         });
+        savePhoto(i, src);
+    }
+
+    private void savePhoto(int i, Bitmap src) throws IOException {
         File tmp = new File(c.getFilesDir(), "photo" + i + ".tmp");
         try (FileOutputStream o = new FileOutputStream(tmp)) {
             if (!src.compress(Bitmap.CompressFormat.JPEG, 88, o)) throw new IOException("compress");
         }
         if (!tmp.renameTo(photoFile(i))) throw new IOException("rename");
         synchronized (this) { photos[i] = src; }
+    }
+
+    /**
+     * One zip made by the caregiver: setup.json plus photo0.jpg ... photo3.jpg. Everything is checked before anything is saved.
+     */
+    void importSetup(Uri u) throws IOException {
+        java.util.Map<String, byte[]> files = new java.util.HashMap<>();
+        int total = 0;
+        try (InputStream in = c.getContentResolver().openInputStream(u)) {
+            if (in == null) throw new IOException("open");
+            java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(in);
+            byte[] b = new byte[16384];
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (!e.getName().matches("setup\\.json|photo[0-3]\\.jpg")) continue;
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                for (int n; (n = z.read(b)) > 0; ) {
+                    if ((total += n) > 8_000_000) throw new IOException("too large");
+                    o.write(b, 0, n);
+                }
+                files.put(e.getName(), o.toByteArray());
+            }
+        }
+        if (!files.containsKey("setup.json")) throw new IOException("no setup.json");
+        Person[] all = new Person[PEOPLE];
+        Bitmap[] pics = new Bitmap[PEOPLE];
+        try {
+            org.json.JSONArray a = new org.json.JSONObject(new String(files.get("setup.json"), java.nio.charset.StandardCharsets.UTF_8)).getJSONArray("people");
+            for (int i = 0; i < PEOPLE; i++) {
+                Person x = all[i] = new Person();
+                x.i = i;
+                x.name = x.number = "";
+                if (i >= a.length()) continue;
+                org.json.JSONObject j = a.getJSONObject(i);
+                x.name = j.getString("name").trim();
+                x.number = j.getString("number");
+                x.hold = j.optBoolean("hold");
+                x.on = true;
+                if (x.name.isEmpty() || x.name.length() > 30 || !PhoneNum.validPersonal(x.number)) throw new IOException("person " + (i + 1));
+                for (int k = 0; k < i; k++) if (PhoneNum.same(all[k].number, x.number)) throw new IOException("same number");
+                byte[] pic = files.get("photo" + i + ".jpg");
+                if (pic == null) continue;
+                pics[i] = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(pic)), (d, info, s) -> {
+                    d.setTargetSize(480, 480);
+                    d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+            }
+        } catch (org.json.JSONException e) { throw new IOException(e); }
+        for (int i = 0; i < PEOPLE; i++) {
+            if (pics[i] != null) savePhoto(i, pics[i]);
+            savePerson(all[i]);
+        }
     }
 
     File voiceFile(int i) { return new File(c.getFilesDir(), "voice" + i); }
