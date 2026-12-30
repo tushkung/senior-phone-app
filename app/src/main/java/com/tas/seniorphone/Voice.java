@@ -20,6 +20,7 @@ final class Voice {
     private static String now = ""; // the sentence that matters; news about older ones is ignored
     private static long count, length; // length: the longest this sentence may take
     private static final Runnable late = Voice::failed; // it did not start or did not finish in time
+    private static Runnable after;
     private static Context app;
     private static long failedAt = -RETRY;
 
@@ -38,7 +39,7 @@ final class Voice {
             tts.setSpeechRate(0.9f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { MAIN.post(() -> { if (id.equals(now)) await(length); }); }
-                @Override public void onDone(String id) { MAIN.post(() -> { if (id.equals(now)) MAIN.removeCallbacks(late); }); }
+                @Override public void onDone(String id) { MAIN.post(() -> { if (id.equals(now)) ended(); }); }
                 @Override public void onError(String id) { MAIN.post(() -> { if (id.equals(now)) failed(); }); }
             });
         }));
@@ -74,11 +75,20 @@ final class Voice {
         MAIN.postDelayed(late, ms);
     }
 
+    private static void ended() {
+        MAIN.removeCallbacks(late);
+        Runnable next = after;
+        after = null;
+        if (next != null) next.run();
+    }
+
     /** Speech did not come out: use plain sounds for the next ten minutes, starting with this one. */
     private static void failed() {
+        Runnable next = after;
         stop();
         failedAt = SystemClock.elapsedRealtime();
-        if (ReminderService.active()) ReminderService.voiceFailed();
+        if (next != null) next.run();
+        else if (ReminderService.active()) ReminderService.voiceFailed();
         else if (!CallHub.busy()) chime();
     }
 
@@ -91,8 +101,12 @@ final class Voice {
         } catch (RuntimeException e) { /* no free audio track: the picture still shows it */ }
     }
 
-    static void say(String text, int usage) {
-        if (!ready()) return;
+    static void say(String text, int usage) { say(text, usage, null); }
+
+    /** next runs once when the sentence ended or failed, but not after stop() or when a newer sentence took over. */
+    static void say(String text, int usage, Runnable next) {
+        if (!ready()) { if (next != null) MAIN.post(next); return; }
+        after = next;
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         now = "v" + ++count;
         length = longest(text);
@@ -107,6 +121,7 @@ final class Voice {
 
     static void stop() {
         now = "";
+        after = null;
         MAIN.removeCallbacks(late);
         if (tts != null) tts.stop();
     }

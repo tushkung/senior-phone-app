@@ -1,0 +1,100 @@
+package com.tas.seniorphone;
+
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
+import android.media.ToneGenerator;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.telecom.Call;
+
+/**
+ * Rings for one call. The manifest tells Android that this app rings by itself, so ringtone and spoken name can take
+ * turns: the name starts after the ringtone stopped, and the ringtone returns when the voice reports that it ended or failed.
+ */
+final class Ringer {
+    private static final AudioAttributes RING = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+    private final Context c;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable speak = this::speak, verify = this::verify;
+    private Call owner;
+    private Ringtone tune;
+    private ToneGenerator spare;
+
+    Ringer(Context c) { this.c = c; }
+
+    void start(Call call) {
+        if (owner == call) return;
+        stop();
+        owner = call;
+        sound();
+        h.postDelayed(speak, 3000);
+    }
+
+    void stop() {
+        if (owner == null) return;
+        owner = null;
+        h.removeCallbacksAndMessages(null);
+        hush();
+        Voice.stop();
+        App.trace("stop");
+    }
+
+    private void sound() {
+        hush();
+        App.trace("ring");
+        AudioManager am = c.getSystemService(AudioManager.class);
+        if (am.getRingerMode() != AudioManager.RINGER_MODE_SILENT) {
+            Vibrator v = c.getSystemService(Vibrator.class);
+            if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 1200}, 0), RING);
+        }
+        try { // a new one each time: a stopped Ringtone does not reliably play again
+            tune = RingtoneManager.getRingtone(c, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));
+            if (tune != null) {
+                tune.setAudioAttributes(RING);
+                tune.setLooping(true);
+                tune.play();
+            }
+        } catch (RuntimeException e) { tune = null; }
+        h.postDelayed(verify, 1000);
+    }
+
+    /** No ringtone came out although the volume is up: a plain phone tone, so a call is never silent. */
+    private void verify() {
+        AudioManager am = c.getSystemService(AudioManager.class);
+        if (owner == null || spare != null || am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL || am.getStreamVolume(AudioManager.STREAM_RING) == 0) return;
+        try { if (tune != null && tune.isPlaying()) return; } catch (RuntimeException e) { /* treat as not playing */ }
+        App.trace("spare");
+        try {
+            spare = new ToneGenerator(AudioManager.STREAM_RING, ToneGenerator.MAX_VOLUME);
+            spare.startTone(ToneGenerator.TONE_SUP_RINGTONE);
+        } catch (RuntimeException e) { spare = null; }
+    }
+
+    private void hush() {
+        h.removeCallbacks(verify);
+        try { if (tune != null) tune.stop(); } catch (RuntimeException e) { /* already gone */ }
+        tune = null;
+        if (spare != null) { spare.release(); spare = null; }
+        Vibrator v = c.getSystemService(Vibrator.class);
+        if (v != null) v.cancel();
+    }
+
+    private void speak() {
+        Call call = owner;
+        if (call == null || !Store.get(c).speakCaller() || !Voice.ready()) return; // just keeps ringing
+        Store.Person p = Store.get(c).byNumber(CallHub.number(call));
+        hush();
+        App.trace("say");
+        Voice.say(p == null ? "มีสายโทรเข้า" : p.name + " โทรมา", AudioAttributes.USAGE_NOTIFICATION_RINGTONE, () -> {
+            if (owner != call) return;
+            sound();
+            h.postDelayed(speak, 4500);
+        });
+    }
+}

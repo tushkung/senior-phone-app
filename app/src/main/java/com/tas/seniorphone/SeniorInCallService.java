@@ -4,13 +4,8 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.AudioManager;
-import android.media.Ringtone;
-import android.media.RingtoneManager;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.telecom.Call;
 import android.telecom.CallAudioState;
 import android.telecom.DisconnectCause;
@@ -29,64 +24,21 @@ public class SeniorInCallService extends InCallService {
         @Override public void onDetailsChanged(Call c, Call.Details d) { CallHub.changed(); }
     };
 
-    // Ringtone and name take turns, so the name can be heard. The system rings first; this service takes over only
-    // when it holds a ringtone of its own and a voice, so a failure leaves the normal ringing alone.
-    private Ringtone ring;
-    private long tookOver;
+    private Ringer ringer;
+    private Call muted;
 
-    private final Runnable announce = new Runnable() {
-        @Override public void run() {
-            Call c = CallHub.find(Call.STATE_RINGING);
-            if (c == null || CallHub.find(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_HOLDING) != null || !Store.get(SeniorInCallService.this).speakCaller()) return;
-            if (!Voice.ready()) { if (ring != null) playRing(); return; } // the voice failed on the way: just keep ringing
-            if (ring == null && !takeOver()) return;
-            ring.stop();
-            Store.Person p = Store.get(SeniorInCallService.this).byNumber(CallHub.number(c));
-            String said = p == null ? "มีสายโทรเข้า" : p.name + " โทรมา";
-            Voice.say(said, AudioAttributes.USAGE_NOTIFICATION_RINGTONE);
-            App.trace("say");
-            h.postDelayed(again, 1800 + 90L * said.length());
-        }
-    };
-    private final Runnable again = new Runnable() {
-        @Override public void run() {
-            if (ring == null || CallHub.find(Call.STATE_RINGING) == null) return;
-            playRing();
-            h.postDelayed(announce, 4000);
-        }
-    };
+    @Override public void onCreate() { super.onCreate(); ringer = new Ringer(this); }
 
-    private void playRing() {
-        ring.play();
-        Ui.buzz(this, 700);
-        App.trace("ring");
-    }
-
-    private boolean takeOver() {
-        if (getSystemService(AudioManager.class).getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return false;
-        try {
-            Ringtone r = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));
-            if (r == null) return false;
-            r.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            r.setLooping(true);
-            tookOver = SystemClock.elapsedRealtime();
-            getSystemService(TelecomManager.class).silenceRinger();
-            ring = r;
-            return true;
-        } catch (RuntimeException e) { return false; }
-    }
-
-    private void stopRing() {
-        h.removeCallbacks(announce);
-        h.removeCallbacks(again);
-        if (ring != null) { ring.stop(); ring = null; App.trace("stop"); }
-    }
-
-    /** A volume key: quiet for this call. Our own take-over also arrives here and is ignored. */
+    /** Someone pressed a volume key: quiet for this call. */
     @Override public void onSilenceRinger() {
-        if (SystemClock.elapsedRealtime() - tookOver < 1500) return;
-        stopRing();
-        Voice.stop();
+        muted = CallHub.find(Call.STATE_RINGING);
+        ringer.stop();
+    }
+
+    /** Rings only when nobody is being talked to; for a second call Android plays its own soft waiting tone. */
+    private void ringOrNot(Call ringing) {
+        boolean talking = CallHub.find(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_HOLDING) != null;
+        if (ringing == null || talking || ringing == muted) ringer.stop(); else ringer.start(ringing);
     }
 
     @Override public void onCallAdded(Call c) {
@@ -98,10 +50,6 @@ public class SeniorInCallService extends InCallService {
         ReminderService.deferForCall(this);
         update();
         startActivity(new Intent(this, InCallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        if (c.getState() == Call.STATE_RINGING) {
-            h.removeCallbacks(announce);
-            h.postDelayed(announce, 3000);
-        }
     }
 
     @Override public void onCallRemoved(Call c) {
@@ -112,6 +60,7 @@ public class SeniorInCallService extends InCallService {
         CallHub.lastBusy = code == DisconnectCause.BUSY;
         CallHub.lastFailed = CallHub.lastBusy || code == DisconnectCause.ERROR || code == DisconnectCause.RESTRICTED;
         if (c == speakerDone) speakerDone = null;
+        if (c == muted) muted = null;
         if (CallHub.calls.size() == 1 && CallHub.calls.get(0).getState() == Call.STATE_HOLDING) CallHub.calls.get(0).unhold();
         update();
     }
@@ -123,7 +72,8 @@ public class SeniorInCallService extends InCallService {
     }
 
     @Override public boolean onUnbind(Intent i) {
-        stopRing();
+        ringer.stop();
+        muted = null;
         h.removeCallbacksAndMessages(null);
         for (Call c : CallHub.calls) c.unregisterCallback(cb);
         CallHub.calls.clear();
@@ -137,10 +87,7 @@ public class SeniorInCallService extends InCallService {
 
     private void update() {
         Call ringing = CallHub.find(Call.STATE_RINGING);
-        if (ringing == null) {
-            stopRing();
-            Voice.stop();
-        }
+        ringOrNot(ringing);
         Call pick = CallHub.find(Call.STATE_SELECT_PHONE_ACCOUNT);
         if (pick != null) chooseSim(pick);
         autoSpeaker();

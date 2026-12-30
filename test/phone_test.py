@@ -308,15 +308,30 @@ hang_all()
 def trace(): return re.findall(r'SeniorRing: (\w+)', adb('logcat', '-d', '-s', 'SeniorRing'))
 
 
+def playing():
+    """Ringtone players that Android itself reports as started."""
+    return [l.strip()[:220] for l in sh('dumpsys audio').splitlines() if 'NOTIFICATION_RINGTONE' in l and 'state:started' in l]
+
+
 def ring_turns():
     home(); time.sleep(4); adb('logcat', '-c', '-b', 'main'); adb('emu', 'gsm', 'call', N3); assert wait('รับสาย', 15, True)
-    if not until(lambda: 'say' in trace(), 12): print('NO VOICE ON THIS PHONE, turns not tested', trace()); tap('ไม่รับ'); return
-    assert until(lambda: trace().count('say') >= 2, 20), trace()
-    t = trace(); print('RING', t); assert t[:3] == ['say', 'ring', 'say'], t
-    print('\n'.join(l.strip()[:200] for l in sh('dumpsys audio').splitlines() if 'RINGTONE' in l and 'state:' in l))
+    assert 'ring' in trace(), trace(); assert until(playing, 5), 'Android reports no ringtone playing'; print('PLAYING', playing())
+    assert until(lambda: trace().count('say') >= 2, 30), f'no turns: {trace()} voice: {sh("settings get secure tts_default_synth")}'
+    t = [x for x in trace() if x != 'spare']; print('RING', trace()); assert t[:4] == ['ring', 'say', 'ring', 'say'], t
     tap('รับสาย'); assert wait('กำลังคุย'); assert until(lambda: trace()[-1:] == ['stop'], 5), trace()
-    time.sleep(8); assert trace()[-1] == 'stop', f'still ringing during the call: {trace()}'
+    time.sleep(8); assert trace()[-1] == 'stop' and not playing(), f'still ringing during the call: {trace()} {playing()}'
     tap('วางสาย'); assert until(lambda: not calls()), calls()
+
+
+def ring_quiet():
+    home(); time.sleep(3); adb('logcat', '-c', '-b', 'main'); adb('emu', 'gsm', 'call', N3); assert wait('รับสาย', 15, True); assert until(playing, 5)
+    sh('input keyevent VOLUME_DOWN'); assert until(lambda: trace()[-1:] == ['stop'], 5), trace()
+    time.sleep(7); assert trace()[-1] == 'stop' and not playing(), f'{trace()} {playing()}'
+    tap('ไม่รับ'); assert until(lambda: not calls()), calls(); time.sleep(3)
+    adb('logcat', '-c', '-b', 'main'); adb('emu', 'gsm', 'call', N3); assert wait('รับสาย', 15, True); assert until(playing, 6), 'the next call stays silent'
+    tap('ไม่รับ'); assert until(lambda: not calls()), calls(); assert until(lambda: not playing(), 5), 'rings on after refusing'
+check('volume key quiets one call, the next one rings', ring_quiet)
+hang_all()
 check('ringtone and spoken name take turns and stop when answered', ring_turns)
 hang_all()
 
@@ -332,7 +347,7 @@ hang_all()
 def waiting():
     home(); tap('โทรหา หนึ่ง'); assert until(lambda: calls()); adb('emu', 'gsm', 'accept', N1); assert wait('กำลังคุย')
     adb('emu', 'gsm', 'call', N4); assert wait('รับสาย', 15, True) and find('สี่'); shot('08-second-call')
-    tap('ไม่รับ'); assert wait('กำลังคุย') and find('หนึ่ง'), 'first call not shown again'
+    time.sleep(2); assert not playing(), 'rings loudly while talking'; tap('ไม่รับ'); assert wait('กำลังคุย') and find('หนึ่ง'), 'first call not shown again'
     assert len(calls()) == 1, calls()
 check('second call can be refused without losing the first', waiting)
 hang_all()
