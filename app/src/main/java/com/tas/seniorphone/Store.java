@@ -49,8 +49,14 @@ final class Store {
     }
 
     void savePerson(Person x) {
-        p.edit().putString("name" + x.i, x.name).putString("num" + x.i, PhoneNum.normalize(x.number))
-            .putBoolean("hold" + x.i, x.hold).putBoolean("on" + x.i, x.on).apply();
+        SharedPreferences.Editor e = p.edit();
+        put(e, x);
+        e.apply();
+    }
+
+    private static void put(SharedPreferences.Editor e, Person x) {
+        e.putString("name" + x.i, x.name).putString("num" + x.i, PhoneNum.normalize(x.number))
+            .putBoolean("hold" + x.i, x.hold).putBoolean("on" + x.i, x.on);
     }
 
     /** Null when unknown, or when two people share the number (never show the wrong face). */
@@ -73,15 +79,16 @@ final class Store {
     boolean real1669() { return p.getBoolean("real1669", false); }
     int holdMs() { return p.getInt("holdMs", 1000); }
 
-    private File photoFile(int i) { return new File(c.getFilesDir(), "photo" + i + ".jpg"); }
+    /** The settings name the photo file, so name, number and photo always change together. "" means no photo. */
+    private File photoFile(int i) { return new File(c.getFilesDir(), p.getString("pic" + i, "photo" + i + ".jpg")); }
 
     synchronized Bitmap photo(int i) {
-        if (photos[i] == null && photoFile(i).exists()) photos[i] = BitmapFactory.decodeFile(photoFile(i).getPath());
+        if (photos[i] == null && photoFile(i).isFile()) photos[i] = BitmapFactory.decodeFile(photoFile(i).getPath());
         return photos[i];
     }
 
     /** Square, small copy. Re-encoding also drops EXIF data such as location. */
-    void importPhoto(int i, Uri u) throws IOException {
+    Runnable importPhoto(int i, Uri u) throws IOException {
         Bitmap src = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), u), (d, info, s) -> {
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();
             float k = 480f / Math.min(w, h);
@@ -91,22 +98,32 @@ final class Store {
             d.setCrop(new Rect(x, y, x + 480, y + 480));
             d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
         });
-        savePhoto(i, src);
+        String name = writePhoto(i, src);
+        return () -> publish(p.edit().putString("pic" + i, name));
     }
 
-    private void savePhoto(int i, Bitmap src) throws IOException {
-        File tmp = new File(c.getFilesDir(), "photo" + i + ".tmp");
-        try (FileOutputStream o = new FileOutputStream(tmp)) {
+    private String writePhoto(int i, Bitmap src) throws IOException {
+        String name = "photo" + i + "-" + System.nanoTime() + ".jpg";
+        try (FileOutputStream o = new FileOutputStream(new File(c.getFilesDir(), name))) {
             if (!src.compress(Bitmap.CompressFormat.JPEG, 88, o)) throw new IOException("compress");
+            o.getFD().sync();
         }
-        if (!tmp.renameTo(photoFile(i))) throw new IOException("rename");
-        synchronized (this) { photos[i] = src; }
+        return name;
+    }
+
+    /** One commit switches everything. Runs on the main thread, where every page and call reads people, so nobody sees a mix. */
+    private synchronized void publish(SharedPreferences.Editor e) {
+        if (!e.commit()) throw new IllegalStateException("not saved");
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (int i = 0; i < PEOPLE; i++) { photos[i] = null; used.add(photoFile(i).getName()); }
+        File[] all = c.getFilesDir().listFiles((d, n) -> n.startsWith("photo") && !used.contains(n));
+        if (all != null) for (File f : all) f.delete();
     }
 
     /**
-     * One zip made by the caregiver: setup.json plus photo0.jpg ... photo3.jpg. Everything is checked before anything is saved.
+     * One zip made by the caregiver: setup.json plus photo0.jpg ... photo3.jpg. Everything is checked and written first; the returned step switches to it at once.
      */
-    void importSetup(Uri u) throws IOException {
+    Runnable importSetup(Uri u) throws IOException {
         java.util.Map<String, byte[]> files = new java.util.HashMap<>();
         int total = 0;
         try (InputStream in = c.getContentResolver().openInputStream(u)) {
@@ -114,7 +131,7 @@ final class Store {
             java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(in);
             byte[] b = new byte[16384];
             for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
-                if (!e.getName().matches("setup\\.json|photo[0-3]\\.jpg")) continue;
+                if (!e.getName().matches("setup\\.json|photo[0-3]\\.jpg") || files.containsKey(e.getName())) throw new IOException("unexpected file"); // also bounds how much is read
                 java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
                 for (int n; (n = z.read(b)) > 0; ) {
                     if ((total += n) > 8_000_000) throw new IOException("too large");
@@ -148,10 +165,12 @@ final class Store {
                 });
             }
         } catch (org.json.JSONException e) { throw new IOException(e); }
+        SharedPreferences.Editor e = p.edit();
         for (int i = 0; i < PEOPLE; i++) {
-            if (pics[i] != null) savePhoto(i, pics[i]);
-            savePerson(all[i]);
+            put(e, all[i]);
+            e.putString("pic" + i, pics[i] == null ? "" : writePhoto(i, pics[i])); // never keep the last person's face
         }
+        return () -> publish(e);
     }
 
     File voiceFile(int i) { return new File(c.getFilesDir(), "voice" + i); }

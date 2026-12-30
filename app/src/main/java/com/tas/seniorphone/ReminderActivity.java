@@ -7,21 +7,30 @@ import android.view.Gravity;
 import android.widget.LinearLayout;
 
 public class ReminderActivity extends Activity {
-    static boolean visible;
-    @Override protected void onStart() { super.onStart(); visible = true; }
-    @Override protected void onStop() { super.onStop(); visible = false; }
-
     private static ReminderActivity me;
+    private boolean front;
+    private long shown = -1;
+    /** This round is really in front of the elder: resumed and the screen is on. */
+    static boolean ready(android.content.Context c, long round) {
+        return me != null && me.front && me.shown == round && c.getSystemService(android.os.PowerManager.class).isInteractive();
+    }
+    @Override protected void onResume() { super.onResume(); front = true; }
+    @Override protected void onPause() { super.onPause(); front = false; }
+
     static void close() { if (me != null) me.finish(); }
 
-    @Override protected void onCreate(Bundle b) { super.onCreate(b); me = this; show(getIntent()); }
+    @Override protected void onCreate(Bundle b) { super.onCreate(b); me = this; if (b == null && stale(getIntent())) finish(); else show(getIntent()); }
     @Override protected void onDestroy() { super.onDestroy(); if (me == this) me = null; }
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); show(i); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (stale(i)) return; setIntent(i); show(i); }
+
+    /** Opened late, after a call or a newer reminder took over. */
+    private static boolean stale(Intent i) { return CallHub.busy() || !ReminderService.current(i.getLongExtra("round", -1)); }
 
     private void show(Intent in) {
         Ui u = new Ui(this);
         int i = in.getIntExtra("i", 0);
         long round = in.getLongExtra("round", -1);
+        shown = round;
         LinearLayout r = u.col();
         r.setGravity(Gravity.CENTER);
         r.setPadding(u.dp(28), 0, u.dp(28), 0);

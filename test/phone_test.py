@@ -12,6 +12,7 @@ results = []
 
 def adb(*a, ok=True, t=60):
     r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=t)
+    if r.returncode and a[0] in ('push', 'install', 'reboot'): raise RuntimeError(f'adb {a[0]}: {r.stderr[-300:]}')
     return (r.stdout + (r.stderr if not ok else '')).strip()
 
 
@@ -25,7 +26,7 @@ def shot(name):
 
 def nodes():
     for _ in range(6):
-        sh('uiautomator dump /sdcard/u.xml')
+        sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml')
         x = sh('cat /sdcard/u.xml')
         if '<hierarchy' in x:
             try: return list(ET.fromstring(x[x.index('<?xml'):]).iter('node'))
@@ -143,11 +144,29 @@ def import_setup():
         raw = b''.join(b'\0' + bytes(rgb) * 64 for _ in range(64))
         c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
         return b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', 64, 64, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(raw)) + c(b'IEND', b'')
-    with zipfile.ZipFile('/tmp/family-setup.zip', 'w') as z:
-        z.writestr('setup.json', json.dumps({'people': [{'name': 'นำเข้าหนึ่ง', 'number': N1}, {'name': 'นำเข้าสอง', 'number': N2, 'hold': True}]}))
-        z.writestr('photo0.jpg', png((200, 40, 40)))
-    adb('push', '/tmp/family-setup.zip', '/sdcard/Download/family-setup.zip')
-    sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/family-setup.zip')
+    def make(name, people, photo):
+        with zipfile.ZipFile('/tmp/' + name, 'w') as z:
+            z.writestr('setup.json', json.dumps({'people': people}))
+            if photo: z.writestr('photo0.jpg', png(photo))
+        adb('push', '/tmp/' + name, '/sdcard/Download/' + name)
+        sh(f'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{name}')
+    def pick(name):
+        for _ in range(6):
+            if find('นำเข้าไฟล์ตั้งค่า', True): break
+            sh('input swipe 360 1200 360 700 400')
+        tap('นำเข้าไฟล์ตั้งค่า')
+        b = wait(name, 8)
+        if not b:
+            tap('Show roots'); tap('Downloads'); b = wait(name, 10)
+        assert b, 'file not shown in the picker'
+        sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(5)
+    def saved():
+        x = sh(f'cat /data/data/{PKG}/shared_prefs/senior.xml')
+        return {k: (re.search(rf'name="{k}">([^<]*)<', x) or [0, ''])[1] for k in ('name0', 'num0', 'name1', 'num1', 'pic0', 'pic1')}
+    def pics(): return sorted(f for f in sh(f'ls /data/data/{PKG}/files').split() if f.startswith('photo'))
+    make('family-setup.zip', [{'name': 'นำเข้าหนึ่ง', 'number': N1}, {'name': 'นำเข้าสอง', 'number': N2, 'hold': True}], (200, 40, 40))
+    make('broken-setup.zip', [{'name': 'ผิด', 'number': N3}, {'name': 'เบอร์เสีย', 'number': '12'}], (40, 40, 200))
+    make('nophoto-setup.zip', [{'name': 'คนใหม่', 'number': N4}], None)
     tap('เริ่มตั้งค่า')
     assert wait('ตั้งรหัสผู้ดูแล')
     boxes = [n for n in nodes() if n.get('class') == 'android.widget.EditText']
@@ -157,18 +176,22 @@ def import_setup():
     if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
     tap('ตกลง')
     assert wait('ตั้งค่าเครื่อง', 15), 'PIN page did not open settings'
-    for _ in range(6):
-        if find('นำเข้าไฟล์ตั้งค่า', True): break
-        sh('input swipe 360 1200 360 700 400')
-    tap('นำเข้าไฟล์ตั้งค่า')
-    b = wait('family-setup.zip', 8)
-    if not b:
-        tap('Show roots'); tap('Downloads'); b = wait('family-setup.zip', 10)
-    assert b, 'file not shown in the picker'
-    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
-    time.sleep(4); sh(f'am start -n {PKG}/.HomeActivity')
+    pick('family-setup.zip')
+    one = saved()
+    assert (one['num0'], one['num1'], one['pic1']) == (N1, N2, '') and pics() == [one['pic0']], f'{one} {pics()}'
+    pick('broken-setup.zip')
+    assert saved() == one and pics() == [one['pic0']], f'a bad file changed something: {saved()} {pics()}'
+    sh(f'am start -n {PKG}/.HomeActivity')
     assert wait('โทรหา นำเข้าหนึ่ง') and find('โทรหา นำเข้าสอง กดค้าง'), 'people not imported'
     shot('00-imported')
+    sh(f'am start -n {PKG}/.CareActivity'); assert wait('รหัสผู้ดูแล')
+    n = next(n for n in nodes() if n.get('class') == 'android.widget.EditText'); b = [int(v) for v in re.findall(r'\d+', n.get('bounds'))]
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text 135790')
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
+    tap('ตกลง'); assert wait('ตั้งค่าเครื่อง', 15)
+    pick('nophoto-setup.zip')
+    two = saved()
+    assert two['num0'] == N4 and two['pic0'] == '' and pics() == [], f'old face kept: {two} {pics()}'
 
 
 check('caregiver PIN and one-file setup', import_setup)
@@ -212,7 +235,10 @@ def leave_and_return():
     assert find('1669', True), '1669 hidden during a call'
     tap('กลับไปคุยสาย'); assert wait('กำลังคุย')
 check('1669 stays reachable during a call', leave_and_return)
-check('hang up ends the call and returns home', lambda: (tap('วางสาย'), until(lambda: not calls()), wait('โทรหา หนึ่ง'))[1:] and not calls())
+def hang_up():
+    tap('วางสาย'); assert until(lambda: not calls()), calls()
+    assert wait('โทรหา หนึ่ง'), 'home page not shown again'
+check('hang up ends the call and returns home', hang_up)
 hang_all()
 
 
@@ -248,6 +274,33 @@ def incoming():
     shot('06-answered')
     tap('วางสาย'); assert until(lambda: not calls()), calls()
 check('incoming call with the screen off: photo page, answer, hang up', incoming)
+hang_all()
+
+
+def locked():
+    home(); sh('locksettings set-disabled false; locksettings set-pin 2468')
+    try:
+        sh('input keyevent SLEEP'); time.sleep(3)
+        adb('emu', 'gsm', 'call', N3)
+        assert wait('รับสาย', 15, True), 'no answer button over the lock screen'
+        assert 'mDreamingLockscreen=true' in sh('dumpsys window') or 'isKeyguardShowing=true' in sh('dumpsys activity activities') or 'mKeyguardShowing=true' in sh('dumpsys activity activities'), 'phone was not locked'
+        shot('05b-incoming-locked'); tap('รับสาย'); assert wait('กำลังคุย'), 'not connected'
+        tap('วางสาย'); assert until(lambda: not calls()), calls()
+    finally:
+        sh('locksettings clear --old 2468; locksettings set-disabled true; input keyevent WAKEUP; wm dismiss-keyguard')
+check('incoming call while locked with a PIN', locked)
+hang_all()
+
+
+def left_page():
+    home(); adb('emu', 'gsm', 'call', N3); assert wait('รับสาย', 15, True); time.sleep(3)
+    sh('input keyevent HOME')
+    pop = lambda: 'channel=incoming' in sh(f'dumpsys notification --noredact')
+    assert until(pop, 6), 'no pop-up after leaving a ringing call'
+    shot('05c-left-ringing'); tap('กลับไปคุยสาย'); assert wait('รับสาย', 8, True)
+    assert until(lambda: not pop(), 6), 'pop-up still covers the page'
+    tap('ไม่รับ'); assert until(lambda: not calls()), calls()
+check('leaving a ringing call shows a pop-up, returning removes it', left_page)
 hang_all()
 
 
@@ -290,8 +343,9 @@ check('medicine reminder wakes the screen and stops when pressed', reminder)
 
 
 def alarms():
-    """Tomorrow's alarm plus the one five minutes from now."""
-    return len(set(re.findall(r'Alarm\{(\w+) [^}]*' + re.escape(PKG) + r'\}', sh('dumpsys alarm'))))
+    """Minutes from now of each alarm this app has set."""
+    now = int(sh('date +%s')) * 1000
+    return sorted({round((int(w) - now) / 60000, 1) for w in re.findall(r'Alarm\{\w+ [^}]*?origWhen (\d+)[^}]*' + re.escape(PKG) + r'\}', sh('dumpsys alarm'))})
 
 
 def reminder_call():
@@ -299,10 +353,13 @@ def reminder_call():
     prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home()
     assert wait('ทำแล้ว', 150, True); adb('emu', 'gsm', 'call', N1)
     assert wait('รับสาย', 15, True), 'call hidden by the reminder'
-    assert until(lambda: alarms() >= 2, 6), f'alarms: {alarms()}'
+    assert until(lambda: any(3.5 < m < 5.5 for m in alarms()), 6), f'alarms: {alarms()}'
     tap('ไม่รับ')
 check('a call interrupts the reminder, which is set again', reminder_call)
 hang_all()
+
+
+check('no crash before the restart', lambda: not crashed())
 
 
 def reboot():

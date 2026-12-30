@@ -19,7 +19,11 @@ public class InCallActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable close = () -> { finish(); startActivity(new Intent(this, HomeActivity.class)); };
     private final Runnable listener = this::render;
-    static boolean visible;
+    private static boolean front;
+    /** Really in front of the elder: resumed and the screen is on. */
+    static boolean ready(android.content.Context c) { return front && c.getSystemService(PowerManager.class).isInteractive(); }
+    @Override protected void onResume() { super.onResume(); front = true; }
+    @Override protected void onPause() { super.onPause(); front = false; }
     private String shownKey = "";
     private String lastNumber = "";
     private long shown;
@@ -45,13 +49,11 @@ public class InCallActivity extends Activity {
         super.onStart();
         shownKey = "";
         CallHub.ui = listener;
-        visible = true;
         render();
     }
 
     @Override protected void onStop() {
         super.onStop();
-        visible = false;
         if (CallHub.ui == listener) CallHub.ui = null;
         h.removeCallbacks(close);
         if (ear != null && ear.isHeld()) ear.release();

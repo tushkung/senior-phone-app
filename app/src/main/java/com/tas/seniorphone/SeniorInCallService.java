@@ -111,16 +111,28 @@ public class SeniorInCallService extends InCallService {
         speakerDone = c;
     }
 
-    private final Runnable alert = () -> {
-        Call r = CallHub.find(Call.STATE_RINGING);
-        if (r != null && !InCallActivity.visible) post(r, r, true);
+    private Call alerted; // the ringing call whose pop-up is showing now
+    private final Runnable alert = new Runnable() {
+        @Override public void run() {
+            Call r = CallHub.find(Call.STATE_RINGING);
+            if (r == null) return;
+            if (InCallActivity.ready(SeniorInCallService.this)) quietAlert();
+            else if (alerted != r) { alerted = r; post(r, r, true); }
+            h.postDelayed(this, 1000); // the page can be left while it still rings
+        }
     };
 
-    /** Quiet entry at once. The pop-up only comes when the call page did not open, so it never covers the caller's face. */
+    private void quietAlert() {
+        if (alerted == null) return;
+        alerted = null;
+        getSystemService(NotificationManager.class).cancel(ALERT);
+    }
+
+    /** Quiet entry at once. The pop-up only comes while the call page is not in front, so it never covers the caller's face. */
     private void notifyCall(Call ringing) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         h.removeCallbacks(alert);
-        if (ringing == null) nm.cancel(ALERT); else h.postDelayed(alert, 1500);
+        if (ringing == null) quietAlert(); else h.postDelayed(alert, 1500);
         Call c = CallHub.top();
         if (c == null) nm.cancel(NOTE); else post(c, ringing, false);
     }

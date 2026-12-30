@@ -27,9 +27,20 @@ public class ReminderService extends Service {
     private boolean badFile;
     private static long round; // one number per time a reminder starts
     private final Runnable play = this::playOnce;
+    private boolean popped; // the pop-up is showing now
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            if (which < 0 || CallHub.busy()) return;
+            boolean need = !ReminderActivity.ready(ReminderService.this, round);
+            if (need != popped) { popped = need; foreground(which, need); }
+            h.postDelayed(this, 1000);
+        }
+    };
+
+    static boolean current(long r) { return me != null && me.which >= 0 && r == round; }
 
     /** The elder pressed "done". A page from an earlier round can not silence a newer one. */
-    static void acknowledge(long r) { if (me != null && me.which >= 0 && r == round) me.next(); }
+    static void acknowledge(long r) { if (current(r)) me.next(); }
 
     /** A call arrived: everything not yet acknowledged comes back five minutes later. */
     static void deferForCall(Context c) {
@@ -63,6 +74,7 @@ public class ReminderService extends Service {
         Notification.Builder b = new Notification.Builder(this, full ? "reminder" : "ongoing").setSmallIcon(R.drawable.ic_phone)
             .setContentTitle(Reminders.text(this, i)).setContentIntent(open).setCategory(Notification.CATEGORY_ALARM).setOngoing(true);
         if (full) b.setFullScreenIntent(open, true);
+        if (android.os.Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         startForeground(full ? 10 : 9, b.build());
     }
 
@@ -84,7 +96,8 @@ public class ReminderService extends Service {
         round++;
         foreground(i, false);
         try { startActivity(page(i)); } catch (RuntimeException e) { /* the pop-up below opens it */ }
-        h.postDelayed(() -> { if (which >= 0 && !ReminderActivity.visible && !CallHub.busy()) foreground(which, true); }, 1500);
+        popped = false;
+        h.postDelayed(watch, 1500);
         play.run();
     }
 

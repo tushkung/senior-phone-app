@@ -295,13 +295,19 @@ public class CareActivity extends Activity {
         if (u == null) return;
         IO.execute(() -> {
             String said = "บันทึกไฟล์แล้ว";
+            Runnable commit = null;
             try {
-                if (code >= PHOTO && code < PHOTO + Store.PEOPLE) s.importPhoto(code - PHOTO, u);
+                if (code >= PHOTO && code < PHOTO + Store.PEOPLE) commit = s.importPhoto(code - PHOTO, u);
                 else if (code >= VOICE && code < VOICE + Store.REMINDERS) s.importVoice(code - VOICE, u);
-                else if (code == SETUP) { s.importSetup(u); said = "ตั้งค่าครบทุกคนแล้ว"; }
+                else if (code == SETUP) { commit = s.importSetup(u); said = "ตั้งค่าครบทุกคนแล้ว"; }
             } catch (IOException | RuntimeException e) { said = "เปิดไฟล์นี้ไม่ได้ ลองไฟล์อื่น"; }
-            String t = said;
-            runOnUiThread(() -> { if (isFinishing() || isDestroyed()) return; toast(t); if (open) page(); });
+            String done = said;
+            Runnable go = commit;
+            runOnUiThread(() -> {
+                String t = done;
+                if (go != null) try { go.run(); } catch (RuntimeException e) { t = "บันทึกไม่สำเร็จ ข้อมูลเดิมยังอยู่"; }
+                if (isFinishing() || isDestroyed()) return; toast(t); if (open) page();
+            });
         });
     }
 
