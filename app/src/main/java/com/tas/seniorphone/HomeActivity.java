@@ -25,7 +25,7 @@ public class HomeActivity extends Activity {
     private LinearLayout torch;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable care = () -> startActivity(new Intent(this, CareActivity.class));
-    private boolean more, swallow; // more: the page with the other people
+    private boolean more, left, swallow; // more: the page with the other people
     private long turned;
     private final Runnable firstPage = () -> turn(false);
     private final BroadcastReceiver tick = new BroadcastReceiver() {
@@ -65,6 +65,8 @@ public class HomeActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (left) turned = SystemClock.elapsedRealtime(); // the page changed while away
+        left = false;
         Store.get(this).changed = this::build;
         build();
         IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
@@ -81,6 +83,7 @@ public class HomeActivity extends Activity {
         Torch.listen(this, null);
         h.removeCallbacks(care);
         h.removeCallbacks(firstPage);
+        left = more;
         more = false; // always come back to the first page
     }
 
@@ -146,7 +149,7 @@ public class HomeActivity extends Activity {
         body.addView(sos, u.lp(-1, 0, 116, 10));
 
         torch = null;
-        if (CallHub.busy()) { // 1669 stays reachable during a call; this leads back to it
+        if (CallHub.busy() && !more) { // 1669 stays reachable during a call; this leads back to it
             LinearLayout back = u.button(R.drawable.ic_phone, "กลับไปคุยสาย", null, u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, 26);
             back.setOnClickListener(v -> startActivity(new Intent(this, InCallActivity.class)));
             body.addView(back, u.lp(-1, u.dp(76), 0, 14));

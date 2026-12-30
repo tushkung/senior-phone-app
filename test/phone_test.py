@@ -350,6 +350,9 @@ def two_steps(light):
     if light: return
     tap('ดูคนอื่น'); assert wait('โทรหา สาม', 5); assert until(lambda: find('โทรหา หนึ่ง'), 75), 'did not return by itself'
     tap('ดูคนอื่น'); tap('โทรหา สอง', hold=1500); assert until(calls), 'hold did not call'
+    assert wait('วางสาย', clickable=True); sh('input keyevent HOME'); assert wait('กลับไปคุยสาย')
+    tap('ดูคนอื่น'); assert wait('กลับ', 5, True) and not find('กลับไปคุยสาย'), 'no way back to the first page during a call'
+    tap('กลับ'); tap('กลับไปคุยสาย')
     tap('วางสาย'); assert until(lambda: not calls()), calls(); assert wait('โทรหา หนึ่ง'), 'not on the first page after a call'
     tap('โทรหา สี่'); assert until(calls), 'first page did not call'; tap('วางสาย'); assert until(lambda: not calls()), calls()
 check('others sit one step in, layout A', lambda: two_steps(False))
