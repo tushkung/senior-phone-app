@@ -107,7 +107,7 @@ final class Voice {
     static void say(String text, int usage, Runnable next) {
         if (!ready()) { if (next != null) MAIN.post(next); return; }
         after = next;
-        tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+        if (tts != null) tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         now = "v" + ++count;
         length = longest(text);
         await(6000);
