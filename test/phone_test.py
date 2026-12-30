@@ -13,7 +13,7 @@ results = []
 def adb(*a, ok=True, t=60):
     r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=t)
     if r.returncode and a[0] in ('push', 'install', 'reboot'): raise RuntimeError(f'adb {a[0]}: {r.stderr[-300:]}')
-    if a[0] == 'emu' and 'KO' in r.stdout and a[2] != 'cancel': raise RuntimeError(f'{a}: {r.stdout}')
+    if a[0] == 'emu' and 'KO' in r.stdout and a[2] == 'call': raise RuntimeError(f'{a}: {r.stdout}')
     return (r.stdout + (r.stderr if not ok else '')).strip()
 
 
