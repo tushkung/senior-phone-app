@@ -18,8 +18,8 @@ final class Voice {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static String now = ""; // the sentence that matters; news about older ones is ignored
-    private static long count;
-    private static final Runnable late = Voice::failed; // nothing heard after six seconds, such as an online voice without Wi-Fi
+    private static long count, length; // length: the longest this sentence may take
+    private static final Runnable late = Voice::failed; // it did not start or did not finish in time
     private static Context app;
     private static long failedAt = -RETRY;
 
@@ -33,8 +33,8 @@ final class Voice {
             check();
             tts.setSpeechRate(0.9f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) { MAIN.post(() -> { if (id.equals(now)) MAIN.removeCallbacks(late); }); }
-                @Override public void onDone(String id) {}
+                @Override public void onStart(String id) { MAIN.post(() -> { if (id.equals(now)) await(length); }); }
+                @Override public void onDone(String id) { MAIN.post(() -> { if (id.equals(now)) MAIN.removeCallbacks(late); }); }
                 @Override public void onError(String id) { MAIN.post(() -> { if (id.equals(now)) failed(); }); }
             });
         }));
@@ -54,7 +54,13 @@ final class Voice {
             for (android.speech.tts.Voice v : tts.getVoices())
                 if (v.getLocale().getLanguage().equals(new Locale("th").getLanguage()) && !v.isNetworkConnectionRequired()
                     && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) { if (tts.setVoice(v) == TextToSpeech.SUCCESS) return; }
+            ready = false; // only an online voice: a reminder must not depend on Wi-Fi
         } catch (RuntimeException e) { /* some engines list no voices: keep the default one */ }
+    }
+
+    private static void await(long ms) {
+        MAIN.removeCallbacks(late);
+        MAIN.postDelayed(late, ms);
     }
 
     /** Speech did not come out: use plain sounds for the next ten minutes, starting with this one. */
@@ -78,8 +84,8 @@ final class Voice {
         if (!ready()) return;
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         now = "v" + ++count;
-        MAIN.removeCallbacks(late);
-        MAIN.postDelayed(late, 6000);
+        length = 5000 + 300L * text.length();
+        await(6000);
         String mine = now;
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), mine) != TextToSpeech.SUCCESS)
             MAIN.post(() -> { if (mine.equals(now)) failed(); });
