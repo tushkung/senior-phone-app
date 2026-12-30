@@ -184,7 +184,7 @@ public class HomeActivity extends Activity {
         b.setClipToOutline(true);
         b.setContentDescription("โทรหา " + p.name + (p.hold ? " กดค้าง" : ""));
         LinearLayout names = u.col();
-        int faceWide = big == 2 ? 150 : big == 1 ? 118 : 92, wide = getResources().getDisplayMetrics().widthPixels;
+        int faceWide = big == 2 ? 164 : big == 1 ? 118 : 92, wide = getResources().getDisplayMetrics().widthPixels;
         TextView n = u.name(p.name, tile ? 26 : big == 2 ? 48 : big == 1 ? 40 : 32, u.ink, tile ? wide * 9 / 20 - u.dp(36) : wide * 84 / 100 - u.dp(faceWide + 40));
         names.addView(n);
         if (p.hold) names.addView(u.text("กดค้าง", big > 0 ? 22 : 18, u.ink));

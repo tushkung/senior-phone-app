@@ -1,5 +1,6 @@
 package com.tas.seniorphone;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -62,8 +63,18 @@ final class Ui {
         return v;
     }
 
+    /** As large a square as fits. Photos are square, so the whole face always shows. */
+    @SuppressLint({"ViewConstructor", "AppCompatCustomView"})
+    private static final class Square extends ImageView {
+        Square(Context c) { super(c); }
+        @Override protected void onMeasure(int w, int h) {
+            int side = Math.min(MeasureSpec.getSize(w), MeasureSpec.getMode(h) == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE : MeasureSpec.getSize(h));
+            setMeasuredDimension(side, side);
+        }
+    }
+
     ImageView face(int person) {
-        ImageView v = new ImageView(c);
+        ImageView v = new Square(c);
         Bitmap b = person < 0 ? null : Store.get(c).photo(person);
         GradientDrawable r = new GradientDrawable();
         r.setColor(0xFFD0D0D0);

@@ -17,6 +17,9 @@ final class Voice {
     private static final long RETRY = 600_000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
+    private static String now = ""; // the sentence that matters; news about older ones is ignored
+    private static long count;
+    private static final Runnable late = Voice::failed; // nothing heard after six seconds, such as an online voice without Wi-Fi
     private static Context app;
     private static long failedAt = -RETRY;
 
@@ -30,9 +33,9 @@ final class Voice {
             check();
             tts.setSpeechRate(0.9f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) {}
+                @Override public void onStart(String id) { MAIN.post(() -> { if (id.equals(now)) MAIN.removeCallbacks(late); }); }
                 @Override public void onDone(String id) {}
-                @Override public void onError(String id) { MAIN.post(Voice::failed); }
+                @Override public void onError(String id) { MAIN.post(() -> { if (id.equals(now)) failed(); }); }
             });
         }));
     }
@@ -46,16 +49,17 @@ final class Voice {
         ready = tts.setLanguage(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE;
         failedAt = -RETRY;
         try { // a voice that lives in the phone also speaks without Wi-Fi
-            android.speech.tts.Voice now = tts.getVoice();
-            if (!ready || now == null || !now.isNetworkConnectionRequired()) return;
+            android.speech.tts.Voice used = tts.getVoice();
+            if (!ready || used == null || !used.isNetworkConnectionRequired()) return;
             for (android.speech.tts.Voice v : tts.getVoices())
                 if (v.getLocale().getLanguage().equals(new Locale("th").getLanguage()) && !v.isNetworkConnectionRequired()
-                    && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) { tts.setVoice(v); return; }
+                    && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) { if (tts.setVoice(v) == TextToSpeech.SUCCESS) return; }
         } catch (RuntimeException e) { /* some engines list no voices: keep the default one */ }
     }
 
     /** Speech did not come out: use plain sounds for the next ten minutes, starting with this one. */
     private static void failed() {
+        stop();
         failedAt = SystemClock.elapsedRealtime();
         if (ReminderService.active()) ReminderService.voiceFailed();
         else if (!CallHub.busy()) chime();
@@ -73,11 +77,20 @@ final class Voice {
     static void say(String text, int usage) {
         if (!ready()) return;
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), "v");
+        now = "v" + ++count;
+        MAIN.removeCallbacks(late);
+        MAIN.postDelayed(late, 6000);
+        String mine = now;
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), mine) != TextToSpeech.SUCCESS)
+            MAIN.post(() -> { if (mine.equals(now)) failed(); });
     }
 
     /** General hints never talk over a call or a medicine reminder. */
     static void hint(String text) { if (!CallHub.busy() && !ReminderService.active()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY); }
 
-    static void stop() { if (tts != null) tts.stop(); }
+    static void stop() {
+        now = "";
+        MAIN.removeCallbacks(late);
+        if (tts != null) tts.stop();
+    }
 }

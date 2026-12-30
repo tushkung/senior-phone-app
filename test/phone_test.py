@@ -361,7 +361,22 @@ check('others sit one step in, layout B', lambda: two_steps(True))
 hang_all()
 
 
+def circle():
+    """A round test picture: any cropping shows at once."""
+    import struct, zlib
+    n = 240; rows = b''
+    for y in range(n):
+        rows += b'\0' + b''.join(b'\x20\x90\x40' if (x - 120) ** 2 + (y - 120) ** 2 < 116 ** 2 else b'\xf0\xe0\xb0' for x in range(n))
+    c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    with open('/tmp/circle.jpg', 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(rows)) + c(b'IEND', b''))
+    adb('push', '/tmp/circle.jpg', '/data/local/tmp/circle.jpg'); d = f'/data/data/{PKG}/files'
+    for i in range(4): sh(f'mkdir -p {d}; cp /data/local/tmp/circle.jpg {d}/photo{i}.jpg')
+    sh(f'chown -R $(stat -c %u:%g /data/data/{PKG}) {d}; restorecon -R /data/data/{PKG}')
+
+
 def family():
+    circle(); prefs(more=(1, 2, 3), hold=(1, 2, 3), light=True); home(); shot('20-photo-B'); tap('ดูคนอื่น'); time.sleep(1); shot('21-photo-others-B')
     prefs(more=(1, 2, 3), hold=(1, 2, 3)); home(); shot('16-family-first')
     assert not any(find('โทรหา ' + n) for n in ('สอง', 'สาม', 'สี่'))
     tap('ไฟฉาย'); time.sleep(2); assert find('ไฟฉาย ปิดอยู่'), 'a short tap switched the torch'
