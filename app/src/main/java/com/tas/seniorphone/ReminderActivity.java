@@ -7,6 +7,10 @@ import android.view.Gravity;
 import android.widget.LinearLayout;
 
 public class ReminderActivity extends Activity {
+    static boolean visible;
+    @Override protected void onStart() { super.onStart(); visible = true; }
+    @Override protected void onStop() { super.onStop(); visible = false; }
+
     private static ReminderActivity me;
     static void close() { if (me != null) me.finish(); }
 

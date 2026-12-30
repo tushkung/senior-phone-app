@@ -63,7 +63,7 @@ public class ReminderService extends Service {
         Notification.Builder b = new Notification.Builder(this, full ? "reminder" : "ongoing").setSmallIcon(R.drawable.ic_phone)
             .setContentTitle(Reminders.text(this, i)).setContentIntent(open).setCategory(Notification.CATEGORY_ALARM).setOngoing(true);
         if (full) b.setFullScreenIntent(open, true);
-        startForeground(9, b.build());
+        startForeground(full ? 10 : 9, b.build());
     }
 
     private Intent page(int i) { return new Intent(this, ReminderActivity.class).putExtra("i", i).putExtra("round", round).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
@@ -82,8 +82,9 @@ public class ReminderService extends Service {
         left = 3;
         badFile = false;
         round++;
-        foreground(i, true);
-        try { startActivity(page(i)); } catch (RuntimeException e) { /* the full-screen notification is still there */ }
+        foreground(i, false);
+        try { startActivity(page(i)); } catch (RuntimeException e) { /* the pop-up below opens it */ }
+        h.postDelayed(() -> { if (which >= 0 && !ReminderActivity.visible && !CallHub.busy()) foreground(which, true); }, 1500);
         play.run();
     }
 

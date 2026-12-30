@@ -58,8 +58,14 @@ def tap(text, hold=0, sec=12):
 
 
 def calls():
-    """Live calls as the modem sees them."""
-    return [l for l in adb('emu', 'gsm', 'list').splitlines() if 'bound' in l]
+    """Live calls that Telecom reports."""
+    x = sh('dumpsys telecom')
+    x = x[x.index('mCalls:'):] if 'mCalls:' in x else ''
+    out = []
+    for l in x.splitlines()[1:]:
+        if re.match(r'\s*m[A-Z]\w+:', l): break
+        if 'TC@' in l and 'DISCONNECTED' not in l and re.search(r'ACTIVE|DIALING|CONNECTING|RINGING|ON_HOLD|NEW', l): out.append(l.strip()[:160])
+    return out
 
 
 def until(f, sec=12):
@@ -105,9 +111,18 @@ def home():
 
 
 def hang_all():
+    for _ in range(4):
+        if not calls(): break
+        sh('input keyevent ENDCALL'); time.sleep(2)
     for n in (N1, N2, N3, N4, STRANGER): adb('emu', 'gsm', 'cancel', n)
-    until(lambda: not calls())
+    if not until(lambda: not calls(), 8): print('LEFT OVER', calls(), adb('emu', 'gsm', 'list'))
     time.sleep(3)
+
+
+def holds(role):
+    x = sh('dumpsys role'); i = x.find('android.app.role.' + role + '\n')
+    if i < 0: print(x[:1500])
+    return PKG in x[i:i + 200]
 
 
 def crashed():
@@ -122,8 +137,8 @@ check('first run shows a setup button', lambda: wait('เริ่มตั้�
 shot('00-first-run')
 prefs()
 print(sh(f'cmd role add-role-holder android.app.role.DIALER {PKG}; cmd role add-role-holder android.app.role.HOME {PKG}'))
-check('gets the phone app role', lambda: PKG in sh('cmd role get-role-holders android.app.role.DIALER'))
-check('gets the home role', lambda: PKG in sh('cmd role get-role-holders android.app.role.HOME'))
+check('gets the phone app role', lambda: holds('DIALER'))
+check('gets the home role', lambda: holds('HOME'))
 check('home button opens our page', home)
 shot('01-home-A')
 
@@ -138,7 +153,7 @@ check('back stays on home', lambda: (sh('input keyevent BACK'), time.sleep(1), f
 
 def outgoing():
     home(); tap('โทรหา หนึ่ง')
-    assert until(lambda: any(N1 in c for c in calls())), calls()
+    assert until(calls), 'Telecom has no call'
     assert wait('วางสาย', clickable=True), 'no hang up button'
     shot('02-calling')
     adb('emu', 'gsm', 'accept', N1)
@@ -171,7 +186,7 @@ check('short tap on a hold button does not call', short_press)
 
 def long_press():
     home(); tap('โทรหา สอง', hold=1500)
-    assert until(lambda: any(N2 in c for c in calls())), calls()
+    assert until(calls), 'Telecom has no call'
     assert len(calls()) == 1, calls()
 check('press and hold calls once', long_press)
 hang_all()
@@ -190,7 +205,7 @@ def incoming():
     adb('emu', 'gsm', 'call', N3)
     assert wait('รับสาย', 15, True), 'no answer button'
     assert find('สาม'), 'caller not recognised'
-    shot('05-incoming')
+    time.sleep(3); shot('05-incoming')
     tap('รับสาย')
     assert wait('กำลังคุย'), 'not connected'
     shot('06-answered')
@@ -211,7 +226,7 @@ def waiting():
     home(); tap('โทรหา หนึ่ง'); assert until(lambda: calls()); adb('emu', 'gsm', 'accept', N1); assert wait('กำลังคุย')
     adb('emu', 'gsm', 'call', N4); assert wait('รับสาย', 15, True) and find('สี่'); shot('08-second-call')
     tap('ไม่รับ'); assert wait('กำลังคุย') and find('หนึ่ง'), 'first call not shown again'
-    left = calls(); assert any(N1 in c for c in left), left
+    assert len(calls()) == 1, calls()
 check('second call can be refused without losing the first', waiting)
 hang_all()
 

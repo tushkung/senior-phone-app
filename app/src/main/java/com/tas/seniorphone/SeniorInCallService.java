@@ -16,7 +16,7 @@ import android.telecom.TelecomManager;
 import java.util.List;
 
 public class SeniorInCallService extends InCallService {
-    private static final int NOTE = 7;
+    private static final int NOTE = 7, ALERT = 8;
     private final Handler h = new Handler(Looper.getMainLooper());
     private Call speakerDone;
 
@@ -75,6 +75,7 @@ public class SeniorInCallService extends InCallService {
         CallHub.service = null;
         CallHub.audio = null;
         getSystemService(NotificationManager.class).cancel(NOTE);
+        getSystemService(NotificationManager.class).cancel(ALERT);
         CallHub.changed();
         return super.onUnbind(i);
     }
@@ -110,21 +111,32 @@ public class SeniorInCallService extends InCallService {
         speakerDone = c;
     }
 
+    private final Runnable alert = () -> {
+        Call r = CallHub.find(Call.STATE_RINGING);
+        if (r != null && !InCallActivity.visible) post(r, r, true);
+    };
+
+    /** Quiet entry at once. The pop-up only comes when the call page did not open, so it never covers the caller's face. */
     private void notifyCall(Call ringing) {
         NotificationManager nm = getSystemService(NotificationManager.class);
+        h.removeCallbacks(alert);
+        if (ringing == null) nm.cancel(ALERT); else h.postDelayed(alert, 1500);
         Call c = CallHub.top();
-        if (c == null) { nm.cancel(NOTE); return; }
+        if (c == null) nm.cancel(NOTE); else post(c, ringing, false);
+    }
+
+    private void post(Call c, Call ringing, boolean loud) {
         Store.Person p = Store.get(this).byNumber(CallHub.number(c));
         PendingIntent open = PendingIntent.getActivity(this, 1, new Intent(this, InCallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(this, ringing != null ? "incoming" : "ongoing")
+        Notification.Builder b = new Notification.Builder(this, loud ? "incoming" : "ongoing")
             .setSmallIcon(R.drawable.ic_phone).setContentTitle(p == null ? "ไม่รู้จัก" : p.name)
             .setContentText(ringing != null ? "โทรเข้ามา" : "กำลังโทร").setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_CALL);
         if (ringing != null) {
-            b.setFullScreenIntent(open, true);
+            if (loud) b.setFullScreenIntent(open, true);
             b.addAction(new Notification.Action.Builder(null, "ไม่รับ", action("reject", 2, ringing)).build());
             b.addAction(new Notification.Action.Builder(null, "รับสาย", action("answer", 3, ringing)).build());
         } else b.addAction(new Notification.Action.Builder(null, "วางสาย", action("end", 4, c)).build());
-        nm.notify(NOTE, b.build());
+        getSystemService(NotificationManager.class).notify(loud ? ALERT : NOTE, b.build());
     }
 
     private PendingIntent action(String a, int code, Call c) {
