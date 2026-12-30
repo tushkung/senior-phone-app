@@ -50,17 +50,24 @@ final class Voice {
     static void check() {
         if (tts == null && app != null) { init(app); return; }
         if (!started) return;
-        ready = tts.setLanguage(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE;
+        ready = false;
         failedAt = -RETRY;
-        try { // a voice that lives in the phone also speaks without Wi-Fi
-            android.speech.tts.Voice used = tts.getVoice();
-            if (!ready || used == null || !used.isNetworkConnectionRequired()) return;
+        try {
+            if (tts.setLanguage(new Locale("th", "TH")) < TextToSpeech.LANG_AVAILABLE) return;
+            if (inPhone(tts.getVoice())) { ready = true; return; }
             for (android.speech.tts.Voice v : tts.getVoices())
-                if (v.getLocale().getLanguage().equals(new Locale("th").getLanguage()) && !v.isNetworkConnectionRequired()
-                    && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) { if (tts.setVoice(v) == TextToSpeech.SUCCESS) return; }
-            ready = false; // only an online voice: a reminder must not depend on Wi-Fi
-        } catch (RuntimeException e) { /* some engines list no voices: keep the default one */ }
+                if (inPhone(v) && tts.setVoice(v) == TextToSpeech.SUCCESS) { ready = true; return; }
+        } catch (RuntimeException e) { /* an engine that can not list its voices counts as having none */ }
     }
+
+    /** Thai, installed, and able to speak without Wi-Fi: a reminder must not depend on the internet. */
+    private static boolean inPhone(android.speech.tts.Voice v) {
+        return v != null && v.getLocale().getLanguage().equals(new Locale("th").getLanguage()) && !v.isNetworkConnectionRequired()
+            && (v.getFeatures() == null || !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
+    }
+
+    /** The most time a sentence may need, in milliseconds. */
+    static long longest(String text) { return 5000 + 300L * text.length(); }
 
     private static void await(long ms) {
         MAIN.removeCallbacks(late);
@@ -88,7 +95,7 @@ final class Voice {
         if (!ready()) return;
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         now = "v" + ++count;
-        length = 5000 + 300L * text.length();
+        length = longest(text);
         await(6000);
         String mine = now;
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), mine) != TextToSpeech.SUCCESS)

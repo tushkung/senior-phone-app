@@ -122,7 +122,7 @@ public class ReminderService extends Service {
         boolean recorded = !badFile && Store.get(this).voiceFile(which).exists();
         if (!recorded && Voice.ready()) {
             Voice.say(Reminders.text(this, which), AudioAttributes.USAGE_ALARM);
-            h.postDelayed(play, 15_000);
+            h.postDelayed(play, Voice.longest(Reminders.text(this, which)) + 8_000); // after the voice had its chance to fail
             return;
         }
         if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(which)))) return;
