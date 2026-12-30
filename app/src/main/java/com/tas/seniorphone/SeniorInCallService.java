@@ -35,10 +35,10 @@ public class SeniorInCallService extends InCallService {
         ringer.stop();
     }
 
-    /** Rings only when nobody is being talked to; for a second call Android plays its own soft waiting tone. */
+    /** Full ringing only when nobody is being talked to; a second call beeps softly. */
     private void ringOrNot(Call ringing) {
         boolean talking = CallHub.find(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_HOLDING) != null;
-        if (ringing == null || talking || ringing == muted) ringer.stop(); else ringer.start(ringing);
+        if (ringing == null || ringing == muted) ringer.stop(); else ringer.start(ringing, talking);
     }
 
     @Override public void onCallAdded(Call c) {

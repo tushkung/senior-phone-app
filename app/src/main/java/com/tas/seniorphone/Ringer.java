@@ -22,16 +22,21 @@ final class Ringer {
     private final Context c;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable speak = this::speak, verify = this::verify;
+    private final Runnable beep = this::beep;
+    private boolean soft;
     private Call owner;
     private Ringtone tune;
     private ToneGenerator spare;
 
     Ringer(Context c) { this.c = c; }
 
-    void start(Call call) {
-        if (owner == call) return;
+    /** soft: somebody is being talked to, so only short beeps in the ear or speaker. */
+    void start(Call call, boolean soft) {
+        if (owner == call && this.soft == soft) return;
         stop();
         owner = call;
+        this.soft = soft;
+        if (soft) { beep.run(); return; }
         sound();
         h.postDelayed(speak, 3000);
     }
@@ -67,13 +72,30 @@ final class Ringer {
     /** No ringtone came out although the volume is up: a plain phone tone, so a call is never silent. */
     private void verify() {
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (owner == null || spare != null || am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL || am.getStreamVolume(AudioManager.STREAM_RING) == 0) return;
+        if (owner == null) return;
+        h.postDelayed(verify, 2000); // again, for as long as it should ring
+        if (spare != null || am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL || am.getStreamVolume(AudioManager.STREAM_RING) == 0) return;
         try { if (tune != null && tune.isPlaying()) return; } catch (RuntimeException e) { /* treat as not playing */ }
         App.trace("spare");
+        spare = tone(AudioManager.STREAM_RING, ToneGenerator.MAX_VOLUME, ToneGenerator.TONE_SUP_RINGTONE);
+    }
+
+    private static ToneGenerator tone(int stream, int volume, int kind) {
         try {
-            spare = new ToneGenerator(AudioManager.STREAM_RING, ToneGenerator.MAX_VOLUME);
-            spare.startTone(ToneGenerator.TONE_SUP_RINGTONE);
-        } catch (RuntimeException e) { spare = null; }
+            ToneGenerator t = new ToneGenerator(stream, volume);
+            if (t.startTone(kind)) return t;
+            t.release();
+        } catch (RuntimeException e) { /* no free audio track now: tried again shortly */ }
+        return null;
+    }
+
+    /** Android leaves the waiting tone to an app that rings by itself. */
+    private void beep() {
+        if (owner == null) return;
+        hush();
+        App.trace("beep");
+        spare = tone(AudioManager.STREAM_VOICE_CALL, 85, ToneGenerator.TONE_PROP_BEEP2);
+        h.postDelayed(beep, 4000);
     }
 
     private void hush() {

@@ -345,9 +345,9 @@ hang_all()
 
 
 def waiting():
-    home(); tap('โทรหา หนึ่ง'); assert until(lambda: calls()); adb('emu', 'gsm', 'accept', N1); assert wait('กำลังคุย')
+    home(); tap('โทรหา หนึ่ง'); assert until(lambda: calls()); adb('emu', 'gsm', 'accept', N1); assert wait('กำลังคุย'); adb('logcat', '-c', '-b', 'main')
     adb('emu', 'gsm', 'call', N4); assert wait('รับสาย', 15, True) and find('สี่'); shot('08-second-call')
-    time.sleep(2); assert not playing(), 'rings loudly while talking'; tap('ไม่รับ'); assert wait('กำลังคุย') and find('หนึ่ง'), 'first call not shown again'
+    assert until(lambda: 'beep' in trace(), 5), trace(); time.sleep(2); assert not playing(), 'rings loudly while talking'; tap('ไม่รับ'); assert until(lambda: trace()[-1:] == ['stop'], 5), trace(); assert wait('กำลังคุย') and find('หนึ่ง'), 'first call not shown again'
     assert len(calls()) == 1, calls()
 check('second call can be refused without losing the first', waiting)
 hang_all()
