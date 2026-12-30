@@ -50,7 +50,7 @@ public class ReminderService extends Service {
         lastStart = id;
         int i = in == null ? -1 : in.getIntExtra("i", -1);
         boolean wanted = i >= 0 && Reminders.on(this, i), call = CallHub.busy();
-        if (which < 0) foreground(wanted ? i : 0, wanted && !call); // always required after startForegroundService
+        if (which < 0) foreground(Math.max(i, 0), false); // required after startForegroundService; next() opens the page with its own round
         if (i >= 0) Reminders.schedule(this, i);
         if (wanted && call) Reminders.later(this, i);
         else if (wanted && which != i && !waiting.contains(i)) waiting.add(i);
