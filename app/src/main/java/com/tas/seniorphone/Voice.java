@@ -32,10 +32,6 @@ final class Voice {
             if (s != TextToSpeech.SUCCESS) { tts.shutdown(); tts = null; return; } // check() starts it again
             started = true;
             check();
-            if (!ready && App.debug) { // test phones have no Thai voice: any voice will do
-                ready = tts.setLanguage(Locale.US) >= TextToSpeech.LANG_AVAILABLE;
-                App.trace("voice " + ready);
-            }
             tts.setSpeechRate(0.9f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { MAIN.post(() -> { if (id.equals(now)) await(length); }); }
@@ -45,7 +41,11 @@ final class Voice {
         }));
     }
 
-    static boolean ready() { return ready && SystemClock.elapsedRealtime() - failedAt > RETRY; }
+    /** Test phones have no voice at all: there a sentence is two seconds of silence. mode 2 lets it fail. Never in the released app. */
+    private static boolean pretend() { return App.debug && !ready && mode() > 0 && SystemClock.elapsedRealtime() - failedAt > RETRY; }
+    private static int mode() { return Store.get(app).p.getInt("pretendVoice", 0); }
+
+    static boolean ready() { return pretend() || ready && SystemClock.elapsedRealtime() - failedAt > RETRY; }
 
     /** Again after the caregiver may have installed the Thai voice. */
     static void check() {
@@ -112,6 +112,10 @@ final class Voice {
         length = longest(text);
         await(6000);
         String mine = now;
+        if (pretend()) {
+            MAIN.postDelayed(() -> { if (mine.equals(now)) { if (mode() == 2) failed(); else ended(); } }, 2000);
+            return;
+        }
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), mine) != TextToSpeech.SUCCESS)
             MAIN.post(() -> { if (mine.equals(now)) failed(); });
     }
