@@ -40,6 +40,7 @@ public class HomeActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        Store.get(this).changed = this::build;
         build();
         IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
         f.addAction(Intent.ACTION_BATTERY_CHANGED);
@@ -50,6 +51,7 @@ public class HomeActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
+        Store.get(this).changed = null;
         unregisterReceiver(tick);
         Torch.listen(this, null);
         h.removeCallbacks(care);

@@ -13,6 +13,7 @@ results = []
 def adb(*a, ok=True, t=60):
     r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=t)
     if r.returncode and a[0] in ('push', 'install', 'reboot'): raise RuntimeError(f'adb {a[0]}: {r.stderr[-300:]}')
+    if a[0] == 'emu' and 'KO' in r.stdout and a[2] != 'cancel': raise RuntimeError(f'{a}: {r.stdout}')
     return (r.stdout + (r.stderr if not ok else '')).strip()
 
 
@@ -295,7 +296,7 @@ hang_all()
 def left_page():
     home(); adb('emu', 'gsm', 'call', N3); assert wait('รับสาย', 15, True); time.sleep(3)
     sh('input keyevent HOME')
-    pop = lambda: 'channel=incoming' in sh(f'dumpsys notification --noredact')
+    pop = lambda: bool(re.search(r'NotificationRecord\(\S+ pkg=' + re.escape(PKG) + r' user=\S+ id=8 ', sh('dumpsys notification --noredact')))
     assert until(pop, 6), 'no pop-up after leaving a ringing call'
     shot('05c-left-ringing'); tap('กลับไปคุยสาย'); assert wait('รับสาย', 8, True)
     assert until(lambda: not pop(), 6), 'pop-up still covers the page'
@@ -354,8 +355,10 @@ def reminder_call():
     assert wait('ทำแล้ว', 150, True); adb('emu', 'gsm', 'call', N1)
     assert wait('รับสาย', 15, True), 'call hidden by the reminder'
     assert until(lambda: any(3.5 < m < 5.5 for m in alarms()), 6), f'alarms: {alarms()}'
-    tap('ไม่รับ')
-check('a call interrupts the reminder, which is set again', reminder_call)
+    tap('ไม่รับ'); assert wait('โทรหา หนึ่ง', 15), 'home not shown after the call'
+    assert wait('ทำแล้ว', 400, True), 'the reminder never came back'
+    tap('ทำแล้ว')
+check('a call interrupts the reminder, which comes back five minutes later', reminder_call)
 hang_all()
 
 

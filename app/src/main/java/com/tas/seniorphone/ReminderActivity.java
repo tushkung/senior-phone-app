@@ -19,7 +19,7 @@ public class ReminderActivity extends Activity {
 
     static void close() { if (me != null) me.finish(); }
 
-    @Override protected void onCreate(Bundle b) { super.onCreate(b); me = this; if (b == null && stale(getIntent())) finish(); else show(getIntent()); }
+    @Override protected void onCreate(Bundle b) { super.onCreate(b); me = this; if (stale(getIntent())) finish(); else show(getIntent()); }
     @Override protected void onDestroy() { super.onDestroy(); if (me == this) me = null; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (stale(i)) return; setIntent(i); show(i); }
 

@@ -123,7 +123,6 @@ public class SeniorInCallService extends InCallService {
     };
 
     private void quietAlert() {
-        if (alerted == null) return;
         alerted = null;
         getSystemService(NotificationManager.class).cancel(ALERT);
     }

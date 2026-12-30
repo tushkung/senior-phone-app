@@ -80,7 +80,7 @@ final class Store {
     int holdMs() { return p.getInt("holdMs", 1000); }
 
     /** The settings name the photo file, so name, number and photo always change together. "" means no photo. */
-    private File photoFile(int i) { return new File(c.getFilesDir(), p.getString("pic" + i, "photo" + i + ".jpg")); }
+    private File photoFile(int i) { return new File(c.getFilesDir().getPath() + "/" + p.getString("pic" + i, "photo" + i + ".jpg")); }
 
     synchronized Bitmap photo(int i) {
         if (photos[i] == null && photoFile(i).isFile()) photos[i] = BitmapFactory.decodeFile(photoFile(i).getPath());
@@ -113,12 +113,24 @@ final class Store {
 
     /** One commit switches everything. Runs on the main thread, where every page and call reads people, so nobody sees a mix. */
     private synchronized void publish(SharedPreferences.Editor e) {
-        if (!e.commit()) throw new IllegalStateException("not saved");
-        java.util.Set<String> used = new java.util.HashSet<>();
-        for (int i = 0; i < PEOPLE; i++) { photos[i] = null; used.add(photoFile(i).getName()); }
-        File[] all = c.getFilesDir().listFiles((d, n) -> n.startsWith("photo") && !used.contains(n));
-        if (all != null) for (File f : all) f.delete();
+        Person[] was = new Person[PEOPLE];
+        File[] old = new File[PEOPLE];
+        for (int i = 0; i < PEOPLE; i++) { was[i] = person(i); old[i] = photoFile(i); }
+        boolean good = e.commit();
+        if (!good) { // the values in memory did change: put the old people back
+            SharedPreferences.Editor back = p.edit();
+            for (int i = 0; i < PEOPLE; i++) { put(back, was[i]); back.putString("pic" + i, old[i].equals(c.getFilesDir()) ? "" : old[i].getName()); }
+            back.apply();
+        }
+        java.util.Set<File> used = new java.util.HashSet<>();
+        for (int i = 0; i < PEOPLE; i++) { photos[i] = null; used.add(photoFile(i)); }
+        for (File f : old) if (f.isFile() && !used.contains(f)) f.delete(); // only what was in use: another import may be writing
+        if (changed != null) changed.run();
+        if (!good) throw new IllegalStateException("not saved");
     }
+
+    /** Set by the home page while it shows, so its buttons never keep an old number. */
+    Runnable changed;
 
     /**
      * One zip made by the caregiver: setup.json plus photo0.jpg ... photo3.jpg. Everything is checked and written first; the returned step switches to it at once.
