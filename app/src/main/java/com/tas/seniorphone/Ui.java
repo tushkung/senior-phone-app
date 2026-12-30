@@ -75,6 +75,35 @@ final class Ui {
         return v;
     }
 
+    /** One line that shrinks until the whole name fits: half a name could be read as somebody else. */
+    TextView name(String s, float dpSize, int color, int maxWidth) {
+        TextView t = text(s, dpSize, color);
+        for (float z = dpSize; z > 18 && t.getPaint().measureText(s) > maxWidth; z -= 1) t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, z - 1);
+        t.setMaxLines(1);
+        return t;
+    }
+
+    /** Goes to another page. Dashed and without a face, so it does not look like a call button. */
+    LinearLayout step(String label, boolean back, float size) {
+        LinearLayout b = row();
+        GradientDrawable g = box(bg);
+        g.setStroke(dp(3), line, dp(10), dp(7));
+        b.setBackground(g);
+        b.setGravity(Gravity.CENTER);
+        ImageView arrow = icon(R.drawable.ic_next, ink);
+        if (back) arrow.setRotation(180);
+        TextView t = text(label, size, ink);
+        t.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(dp(32), dp(32));
+        if (back) b.addView(arrow, a);
+        b.addView(t);
+        if (!back) b.addView(arrow, a);
+        b.setClickable(true);
+        b.setFocusable(true);
+        b.setContentDescription(label);
+        return b;
+    }
+
     /** Icon + label button. */
     LinearLayout button(int icon, String label, String small, int fill, int color, float size) {
         LinearLayout b = row();

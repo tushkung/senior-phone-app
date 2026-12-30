@@ -9,6 +9,7 @@ import android.content.IntentFilter;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -24,6 +25,9 @@ public class HomeActivity extends Activity {
     private LinearLayout torch;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable care = () -> startActivity(new Intent(this, CareActivity.class));
+    private boolean more, swallow; // more: the page with the other people
+    private long turned;
+    private final Runnable firstPage = () -> turn(false);
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { bar(); }
     };
@@ -32,11 +36,32 @@ public class HomeActivity extends Activity {
         super.onCreate(b);
         setShowWhenLocked(true);
         if (android.os.Build.VERSION.SDK_INT >= 33)
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, () -> {});
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, () -> { if (more) turn(false); });
     }
 
-    @SuppressLint("MissingSuperCall") // Home is the last screen: Back does nothing.
-    @Override public void onBackPressed() {}
+    @SuppressLint("MissingSuperCall") // Home is the last screen: Back only leaves the second page.
+    @Override public void onBackPressed() { if (more) turn(false); }
+
+    private void turn(boolean to) {
+        more = to;
+        turned = SystemClock.elapsedRealtime();
+        build();
+        waitAgain();
+    }
+
+    /** Untouched for a minute: back to the first page. */
+    private void waitAgain() {
+        h.removeCallbacks(firstPage);
+        if (more) h.postDelayed(firstPage, 60_000);
+    }
+
+    @Override public void onUserInteraction() { super.onUserInteraction(); waitAgain(); }
+
+    /** A second tap right after the page turned must not call whoever is now under the finger. */
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) swallow = SystemClock.elapsedRealtime() - turned < 700;
+        return swallow || super.dispatchTouchEvent(e);
+    }
 
     @Override protected void onResume() {
         super.onResume();
@@ -55,6 +80,8 @@ public class HomeActivity extends Activity {
         unregisterReceiver(tick);
         Torch.listen(this, null);
         h.removeCallbacks(care);
+        h.removeCallbacks(firstPage);
+        more = false; // always come back to the first page
     }
 
     private void build() {
@@ -79,30 +106,44 @@ public class HomeActivity extends Activity {
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
 
         java.util.List<Store.Person> on = new java.util.ArrayList<>();
-        for (int i = 0; i < Store.PEOPLE; i++) if (s.person(i).on) on.add(s.person(i));
-        if (on.isEmpty()) {
+        boolean others = false, any = false;
+        for (int i = 0; i < Store.PEOPLE; i++) {
+            Store.Person p = s.person(i);
+            if (!p.on) continue;
+            any = true;
+            if (p.more) others = true;
+            if (p.more == more) on.add(p);
+        }
+        LinearLayout people = u.col(); // the same height on both pages, so 1669 never moves
+        body.addView(people, new LinearLayout.LayoutParams(-1, 0, 400));
+        if (!any) {
             TextView t = u.text("ให้ผู้ดูแลตั้งค่าก่อน\nครั้งต่อไปใช้สองนิ้วกดค้างที่นาฬิกาด้านบน 3 วินาที", 22, u.ink);
-            body.addView(t, new LinearLayout.LayoutParams(-1, 0, 3));
+            people.addView(t, new LinearLayout.LayoutParams(-1, 0, 3));
             LinearLayout set = u.button(0, "เริ่มตั้งค่า", null, u.card, u.ink, 28);
             set.setOnClickListener(v -> startActivity(new Intent(this, CareActivity.class)));
-            body.addView(set, u.lp(-1, 0, 1, 10));
+            people.addView(set, u.lp(-1, 0, 1, 10));
         } else if (!u.light) {
-            for (Store.Person p : on) body.addView(person(p, false), u.lp(-1, 0, 1, 10));
+            for (Store.Person p : on) people.addView(person(p, false, on.size() <= 2), u.lp(-1, 0, 148, 10));
         } else {
             for (int i = 0; i < on.size(); i += 2) {
                 LinearLayout r = u.row();
-                r.addView(person(on.get(i), true), new LinearLayout.LayoutParams(0, -1, 1));
+                r.addView(person(on.get(i), true, false), new LinearLayout.LayoutParams(0, -1, 1));
                 if (i + 1 < on.size()) {
                     LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, -1, 1);
                     q.leftMargin = u.dp(10);
-                    r.addView(person(on.get(i + 1), true), q);
+                    r.addView(person(on.get(i + 1), true, false), q);
                 }
-                body.addView(r, u.lp(-1, 0, 2, 10));
+                people.addView(r, u.lp(-1, 0, 296, 10));
             }
+        }
+        if (others && !more) {
+            LinearLayout go = u.step("ดูคนอื่น", false, 30);
+            go.setOnClickListener(v -> { Ui.buzz(this, 40); turn(true); });
+            people.addView(go, on.isEmpty() ? u.lp(-1, -1, 0, 10) : u.lp(-1, 0, 92, 10));
         }
         LinearLayout sos = u.button(R.drawable.ic_ambulance, "1669", s.real1669() ? null : "โหมดทดสอบ", u.hot, u.hotInk, 36);
         sos.setOnClickListener(v -> startActivity(new Intent(this, EmergencyActivity.class)));
-        body.addView(sos, u.lp(-1, 0, 1, 10));
+        body.addView(sos, u.lp(-1, 0, 116, 10));
 
         torch = null;
         if (CallHub.busy()) { // 1669 stays reachable during a call; this leads back to it
@@ -113,28 +154,36 @@ public class HomeActivity extends Activity {
             Ui.setRoot(this, root, u.bg);
             return;
         }
+        if (more) {
+            LinearLayout back = u.step("กลับ", true, 26);
+            back.setOnClickListener(v -> turn(false));
+            body.addView(back, u.lp(-1, u.dp(76), 0, 14));
+            bar();
+            Ui.setRoot(this, root, u.bg);
+            return;
+        }
         torch = u.row();
         torch.setClickable(true);
         torch.setFocusable(true);
         torch.setGravity(Gravity.CENTER);
         torch.setOnClickListener(v -> { Ui.buzz(this, 60); if (!Torch.toggle(this)) Voice.hint("เปิดไฟฉายไม่ได้"); });
-        body.addView(torch, u.lp(-1, u.dp(64), 0, 22));
+        body.addView(torch, u.lp(-1, u.dp(76), 0, 14));
         torchLabel();
         bar();
         Ui.setRoot(this, root, u.bg);
     }
 
-    private View person(Store.Person p, boolean tile) {
+    private View person(Store.Person p, boolean tile, boolean big) {
         PersonButton b = new PersonButton(this, p.hold ? Store.get(this).holdMs() : 0, () -> call(p),
             () -> Voice.hint("กดค้างไว้ เพื่อโทรหา " + p.name));
         b.setBackground(u.box(u.card));
         b.setClipToOutline(true);
         b.setContentDescription("โทรหา " + p.name + (p.hold ? " กดค้าง" : ""));
         LinearLayout names = u.col();
-        TextView n = u.text(p.name, tile ? 26 : 32, u.ink);
-        n.setMaxLines(1);
+        int faceWide = big ? 118 : 92, wide = getResources().getDisplayMetrics().widthPixels;
+        TextView n = u.name(p.name, tile ? 26 : big ? 40 : 32, u.ink, tile ? wide * 9 / 20 - u.dp(36) : wide * 84 / 100 - u.dp(faceWide + 40));
         names.addView(n);
-        if (p.hold) names.addView(u.text("กดค้าง", 18, u.ink));
+        if (p.hold) names.addView(u.text("กดค้าง", big ? 22 : 18, u.ink));
         View face = u.face(p.i);
         int pad = u.dp(9);
         b.setPadding(pad, pad, pad, pad);
@@ -145,7 +194,7 @@ public class HomeActivity extends Activity {
             b.addView(names);
         } else {
             b.setGravity(Gravity.CENTER_VERTICAL);
-            b.addView(face, new LinearLayout.LayoutParams(u.dp(92), -1));
+            b.addView(face, new LinearLayout.LayoutParams(u.dp(faceWide), -1));
             LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(-2, -2);
             q.leftMargin = u.dp(16);
             n.setGravity(Gravity.START);

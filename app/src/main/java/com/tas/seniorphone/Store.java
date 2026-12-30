@@ -34,7 +34,7 @@ final class Store {
     private Store(Context c) { this.c = c; p = c.getSharedPreferences("senior", Context.MODE_PRIVATE); }
 
     static final class Person {
-        int i; String name, number; boolean hold, on;
+        int i; String name, number; boolean hold, more, on; // more: only on the "other people" page
         boolean callable() { return on && PhoneNum.validPersonal(number); }
     }
 
@@ -44,6 +44,7 @@ final class Store {
         x.name = p.getString("name" + i, "");
         x.number = p.getString("num" + i, "");
         x.hold = p.getBoolean("hold" + i, false);
+        x.more = p.getBoolean("more" + i, false);
         x.on = p.getBoolean("on" + i, false);
         return x;
     }
@@ -56,7 +57,7 @@ final class Store {
 
     private static void put(SharedPreferences.Editor e, Person x) {
         e.putString("name" + x.i, x.name).putString("num" + x.i, PhoneNum.normalize(x.number))
-            .putBoolean("hold" + x.i, x.hold).putBoolean("on" + x.i, x.on);
+            .putBoolean("hold" + x.i, x.hold).putBoolean("more" + x.i, x.more).putBoolean("on" + x.i, x.on);
     }
 
     /** Null when unknown, or when two people share the number (never show the wrong face). */
@@ -166,6 +167,7 @@ final class Store {
                 x.name = j.getString("name").trim();
                 x.number = j.getString("number");
                 x.hold = j.optBoolean("hold");
+                x.more = j.optBoolean("more");
                 x.on = true;
                 if (x.name.isEmpty() || x.name.length() > 30 || !PhoneNum.validPersonal(x.number)) throw new IOException("person " + (i + 1));
                 for (int k = 0; k < i; k++) if (PhoneNum.same(all[k].number, x.number)) throw new IOException("same number");

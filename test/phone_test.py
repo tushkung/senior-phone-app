@@ -91,11 +91,11 @@ def check(name, f):
     return good
 
 
-def prefs(**extra):
+def prefs(more=(), **extra):
     p = {'light': False, 'autoSpeaker': True, 'speakCaller': True, 'speakBattery': False, 'real1669': False}
     rows = ''
     for i, (n, num, hold) in enumerate([('หนึ่ง', N1, 0), ('สอง', N2, 1), ('สาม', N3, 0), ('สี่', N4, 0)]):
-        rows += f'<string name="name{i}">{n}</string><string name="num{i}">{num}</string><boolean name="hold{i}" value="{"true" if hold else "false"}"/><boolean name="on{i}" value="true"/>'
+        rows += f'<string name="name{i}">{n}</string><string name="num{i}">{num}</string><boolean name="hold{i}" value="{"true" if hold else "false"}"/><boolean name="on{i}" value="true"/><boolean name="more{i}" value="{str(i in more).lower()}"/>'
     p.update(extra)
     for k, v in p.items():
         rows += f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
@@ -165,7 +165,7 @@ def import_setup():
         x = sh(f'cat /data/data/{PKG}/shared_prefs/senior.xml')
         return {k: (re.search(rf'name="{k}">([^<]*)<', x) or [0, ''])[1] for k in ('name0', 'num0', 'name1', 'num1', 'pic0', 'pic1')}
     def pics(): return sorted(f for f in sh(f'ls /data/data/{PKG}/files').split() if f.startswith('photo'))
-    make('family-setup.zip', [{'name': 'นำเข้าหนึ่ง', 'number': N1}, {'name': 'นำเข้าสอง', 'number': N2, 'hold': True}], (200, 40, 40))
+    make('family-setup.zip', [{'name': 'นำเข้าหนึ่ง', 'number': N1}, {'name': 'นำเข้าสอง', 'number': N2, 'hold': True, 'more': True}], (200, 40, 40))
     make('broken-setup.zip', [{'name': 'ผิด', 'number': N3}, {'name': 'เบอร์เสีย', 'number': '12'}], (40, 40, 200))
     make('nophoto-setup.zip', [{'name': 'คนใหม่', 'number': N4}], None)
     tap('เริ่มตั้งค่า')
@@ -183,7 +183,7 @@ def import_setup():
     pick('broken-setup.zip')
     assert saved() == one and pics() == [one['pic0']], f'a bad file changed something: {saved()} {pics()}'
     sh(f'am start -n {PKG}/.HomeActivity')
-    assert wait('โทรหา นำเข้าหนึ่ง') and find('โทรหา นำเข้าสอง กดค้าง'), 'people not imported'
+    assert wait('โทรหา นำเข้าหนึ่ง') and not find('โทรหา นำเข้าสอง'), 'people not imported'
     shot('00-imported')
     sh(f'am start -n {PKG}/.CareActivity'); assert wait('รหัสผู้ดูแล')
     n = next(n for n in nodes() if n.get('class') == 'android.widget.EditText'); b = [int(v) for v in re.findall(r'\d+', n.get('bounds'))]
@@ -332,6 +332,30 @@ check('1669 needs two steps and never calls in test mode', sos)
 def layout_b():
     prefs(light=True); home(); shot('11-home-B'); all_visible()
 check('layout B fits on one screen', layout_b)
+
+
+def two_steps(light):
+    prefs(more=(1, 2), light=light); home(); n = 'B' if light else 'A'; shot('14-first-page-' + n)
+    for t in ('โทรหา หนึ่ง', 'โทรหา สี่', 'ดูคนอื่น', '1669', 'ไฟฉาย'): b = find(t, True); assert b and b[3] <= 1600, t
+    assert not find('โทรหา สอง') and not find('โทรหา สาม'), 'others are on the first page'
+    sos1 = find('1669', True)
+    b = find('ดูคนอื่น', True); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    sh(f'input tap {x} {y}; input tap {x} {y}'); time.sleep(2)
+    assert not calls(), 'a double tap called somebody'
+    assert find('โทรหา สอง กดค้าง', True) and find('โทรหา สาม', True) and not find('โทรหา หนึ่ง'); shot('15-others-' + n)
+    assert find('1669', True) == sos1, f'1669 moved {sos1} {find("1669", True)}'
+    tap('โทรหา สอง'); time.sleep(3); assert not calls(), 'short tap called'
+    tap('กลับ'); assert wait('โทรหา หนึ่ง', 5)
+    tap('ดูคนอื่น'); assert wait('โทรหา สาม', 5); sh('input keyevent BACK'); assert wait('โทรหา หนึ่ง', 5)
+    if light: return
+    tap('ดูคนอื่น'); assert wait('โทรหา สาม', 5); assert until(lambda: find('โทรหา หนึ่ง'), 75), 'did not return by itself'
+    tap('ดูคนอื่น'); tap('โทรหา สอง', hold=1500); assert until(calls), 'hold did not call'
+    tap('วางสาย'); assert until(lambda: not calls()), calls(); assert wait('โทรหา หนึ่ง'), 'not on the first page after a call'
+    tap('โทรหา สี่'); assert until(calls), 'first page did not call'; tap('วางสาย'); assert until(lambda: not calls()), calls()
+check('others sit one step in, layout A', lambda: two_steps(False))
+hang_all()
+check('others sit one step in, layout B', lambda: two_steps(True))
+hang_all()
 
 
 def reminder():

@@ -212,12 +212,13 @@ public class CareActivity extends Activity {
         v.setBackgroundColor(0xFF9A9A9A);
         list.addView(v, new LinearLayout.LayoutParams(dp(110), dp(110)));
         EditText name = field("ชื่อ", p.name, InputType.TYPE_CLASS_TEXT), num = field("เบอร์โทร", p.number, InputType.TYPE_CLASS_PHONE);
-        CheckBox hold = check("ต้องกดค้างถึงจะโทร", p.hold, null), on = check("แสดงปุ่มนี้", p.on || p.name.isEmpty(), null);
+        CheckBox hold = check("ต้องกดค้างถึงจะโทร", p.hold, null), more = check("ย้ายไปหน้า ดูคนอื่น (กดเข้าไปอีกขั้นก่อนโทร)", p.more, null), on = check("แสดงปุ่มนี้", p.on || p.name.isEmpty(), null);
         Consumer<Boolean> save = loud -> {
             Store.Person x = s.person(i);
             x.name = name.getText().toString().trim();
             x.number = num.getText().toString();
             x.hold = hold.isChecked();
+            x.more = more.isChecked();
             x.on = on.isChecked();
             if (x.on && (x.name.isEmpty() || !PhoneNum.validPersonal(x.number))) { if (loud) toast("ใส่ชื่อและเบอร์โทรให้ถูกต้องก่อน"); return; }
             for (int k = 0; k < Store.PEOPLE; k++)
