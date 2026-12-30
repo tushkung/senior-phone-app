@@ -21,7 +21,8 @@ import java.util.Locale;
 
 public class HomeActivity extends Activity {
     private Ui u;
-    private TextView clock, power;
+    private TextView clock;
+    private BatteryBar power;
     private LinearLayout torch;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable care = () -> startActivity(new Intent(this, CareActivity.class));
@@ -97,10 +98,10 @@ public class HomeActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(u.dp(20), 0, u.dp(20), 0);
         clock = u.text("", 26, u.ink);
-        power = u.text("", 20, u.ink);
+        power = new BatteryBar(u);
         bar.addView(clock, new LinearLayout.LayoutParams(0, -2, 1));
         clock.setGravity(Gravity.START);
-        bar.addView(power);
+        bar.addView(power, new LinearLayout.LayoutParams(u.dp(150), u.dp(32)));
         root.addView(bar, new LinearLayout.LayoutParams(-1, u.dp(56)));
 
         LinearLayout body = u.col();
@@ -217,7 +218,7 @@ public class HomeActivity extends Activity {
     private void bar() {
         if (clock == null) return;
         clock.setText(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
-        power.setText(App.battery < 0 ? "" : (App.charging ? "ชาร์จอยู่ " : "แบต ") + App.battery + "%");
+        power.set(App.battery, App.charging);
     }
 
     private void torchLabel() {

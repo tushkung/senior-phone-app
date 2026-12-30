@@ -49,7 +49,7 @@ public class CareActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (away && open) { away = false; Reminders.scheduleAll(this); page(); }
+        if (away && open) { away = false; Voice.check(); Reminders.scheduleAll(this); page(); }
     }
 
     // ---- small view helpers ----
@@ -181,6 +181,10 @@ public class CareActivity extends Activity {
             s.p.edit().putInt("holdMs", s.holdMs() >= 2000 ? 500 : s.holdMs() + 500).apply();
             page();
         });
+        if (!Voice.ready()) {
+            text("เครื่องนี้ยังไม่มีเสียงพูดภาษาไทย ต่อ Wi-Fi แล้วกดปุ่มนี้ เลือกภาษาไทยเพื่อดาวน์โหลด", 16, false);
+            button("ติดตั้งเสียงพูดภาษาไทย", () -> leave(new Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), 0));
+        }
         button("ลองฟังเสียงพูด", () -> { if (Voice.ready()) Voice.hint("ทดสอบเสียงพูดภาษาไทย"); else toast("เครื่องนี้ยังไม่มีเสียงภาษาไทย"); });
 
         text("5. ปุ่ม 1669", 20, true);
@@ -280,6 +284,7 @@ public class CareActivity extends Activity {
         boolean plane = Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
         return "รุ่น: " + Build.MODEL + " / Android " + Build.VERSION.RELEASE
             + "\nแอปเวอร์ชัน: " + version()
+            + "\nแบตเตอรี่: " + App.battery + "%" + (App.charging ? " กำลังชาร์จ" : "")
             + "\nซิม: " + (sim == TelephonyManager.SIM_STATE_READY ? "พร้อม" : "ไม่พร้อม (" + sim + ")")
             + "\nโหมดเครื่องบิน: " + (plane ? "เปิดอยู่ ต้องปิด" : "ปิด")
             + "\nสิทธิ์โทรออก: " + (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED ? "ได้แล้ว" : "ยังไม่ได้ ให้ตั้งเป็นแอปโทรศัพท์หลัก")

@@ -9,18 +9,31 @@ import java.util.Locale;
 /** Offline Thai speech. Everything still works when the phone has no Thai voice. */
 final class Voice {
     private static TextToSpeech tts;
-    private static boolean ready;
+    private static boolean ready, started;
 
     static void init(Context c) {
         if (tts != null) return;
         tts = new TextToSpeech(c.getApplicationContext(), s -> {
             if (s != TextToSpeech.SUCCESS || tts == null) return;
-            ready = tts.setLanguage(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE;
+            started = true;
+            check();
             tts.setSpeechRate(0.9f);
         });
     }
 
     static boolean ready() { return ready; }
+
+    /** Again after the caregiver may have installed the Thai voice. */
+    static void check() { if (started) ready = tts.setLanguage(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE; }
+
+    /** Two notes for a phone without a Thai voice, so plugging in is never silent. */
+    static void chime() {
+        try {
+            android.media.ToneGenerator t = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 90);
+            t.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 600);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(t::release, 1200);
+        } catch (RuntimeException e) { /* no free audio track: the picture still shows it */ }
+    }
 
     static void say(String text, int usage) {
         if (!ready) return;

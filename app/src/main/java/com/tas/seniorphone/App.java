@@ -14,7 +14,9 @@ public class App extends Application {
     static int battery = -1;
     static boolean charging;
     private int warned = 101;
-    private boolean first = true;
+    private boolean first = true, full, toldPlug;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable plug = this::plugged;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -39,14 +41,35 @@ public class App extends Application {
         battery = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / Math.max(1, scale);
         boolean was = charging;
         charging = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
-        boolean speak = Store.get(this).speakBattery();
-        if (!first && charging && !was && speak) Voice.hint("เสียบชาร์จแล้ว");
+        if (!first && charging != was) { // a loose plug goes on and off: speak once it has settled
+            h.removeCallbacks(plug);
+            h.postDelayed(plug, 1500);
+        }
+        if (first) toldPlug = charging;
+        if (charging && (first || !was)) full = battery >= 100;
         first = false;
-        if (charging) { warned = 101; return; }
+        if (charging) {
+            warned = 101;
+            if (battery >= 100 && !full) { full = true; if (day()) say("แบตเต็มแล้ว"); }
+            return;
+        }
         int step = battery <= 5 ? 5 : battery <= 10 ? 10 : battery <= 20 ? 20 : 101;
         if (step >= warned) return;
         warned = step;
-        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        if (speak && (step == 5 || (h >= 7 && h < 21))) Voice.hint("แบตเตอรี่ใกล้หมด ช่วยเสียบสายชาร์จด้วย");
+        if (step == 5 || day()) say(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : "แบตใกล้หมด ช่วยเสียบสายชาร์จด้วย");
     }
+
+    /** Plugging in is answered at any hour, because the phone is often charged at bedtime. */
+    private void plugged() {
+        if (charging == toldPlug) return;
+        toldPlug = charging;
+        if (charging) say("เสียบชาร์จแบตแล้ว"); else if (day()) say("ถอดสายชาร์จแล้ว");
+    }
+
+    private void say(String text) {
+        if (!Store.get(this).speakBattery() || CallHub.busy()) return;
+        if (Voice.ready()) Voice.hint(text); else Voice.chime();
+    }
+
+    private static boolean day() { int t = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); return t >= 7 && t < 21; }
 }

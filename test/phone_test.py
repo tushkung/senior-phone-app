@@ -377,6 +377,20 @@ check('one person in front, three behind, everything but him needs a hold', fami
 hang_all()
 
 
+def battery():
+    prefs(more=(1, 2, 3), hold=(1, 2, 3)); home()
+    try:
+        for level, plug in ((35, 0), (15, 0), (5, 0), (35, 1), (100, 1)):
+            sh(f'dumpsys battery set level {level}; dumpsys battery set ac {plug}; dumpsys battery set usb 0; dumpsys battery set status {2 if plug else 3}')
+            want = ('กำลังชาร์จ ' if plug else 'แบต ') + f'{level}%'
+            assert wait(want, 8), want
+            time.sleep(1); shot(f'19-battery-{level}-{"plugged" if plug else "alone"}')
+        for _ in range(6): sh('dumpsys battery set ac 0; dumpsys battery set ac 1')
+        time.sleep(4); assert wait('กำลังชาร์จ 100%', 5)
+    finally: sh('dumpsys battery reset')
+check('battery bar follows level and plug', battery)
+
+
 def reminder():
     t = datetime.strptime(sh('date +%H:%M'), '%H:%M') + timedelta(minutes=2)
     prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home(); sh('input keyevent SLEEP')
