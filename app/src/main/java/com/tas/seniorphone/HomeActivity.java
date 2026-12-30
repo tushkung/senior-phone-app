@@ -126,15 +126,15 @@ public class HomeActivity extends Activity {
             set.setOnClickListener(v -> startActivity(new Intent(this, CareActivity.class)));
             people.addView(set, u.lp(-1, 0, 1, 10));
         } else if (!u.light) {
-            for (Store.Person p : on) people.addView(person(p, false, on.size() <= 2), u.lp(-1, 0, 148, 10));
+            for (Store.Person p : on) people.addView(person(p, false, on.size() <= 2 ? 3 - on.size() : 0), u.lp(-1, 0, 148, 10));
         } else {
             for (int i = 0; i < on.size(); i += 2) {
                 LinearLayout r = u.row();
-                r.addView(person(on.get(i), true, false), new LinearLayout.LayoutParams(0, -1, 1));
+                r.addView(person(on.get(i), true, 0), new LinearLayout.LayoutParams(0, -1, 1));
                 if (i + 1 < on.size()) {
                     LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, -1, 1);
                     q.leftMargin = u.dp(10);
-                    r.addView(person(on.get(i + 1), true, false), q);
+                    r.addView(person(on.get(i + 1), true, 0), q);
                 }
                 people.addView(r, u.lp(-1, 0, 296, 10));
             }
@@ -165,28 +165,28 @@ public class HomeActivity extends Activity {
             Ui.setRoot(this, root, u.bg);
             return;
         }
-        torch = u.row();
-        torch.setClickable(true);
-        torch.setFocusable(true);
+        // Press and hold: it sits where the hand grips the phone and was switched on by accident.
+        torch = new PersonButton(this, s.holdMs(), () -> { if (!Torch.toggle(this)) Voice.hint("เปิดไฟฉายไม่ได้"); },
+            () -> Voice.hint(Torch.on() ? "กดค้างไว้ เพื่อปิดไฟฉาย" : "กดค้างไว้ เพื่อเปิดไฟฉาย"));
+        torch.setClipToOutline(true);
         torch.setGravity(Gravity.CENTER);
-        torch.setOnClickListener(v -> { Ui.buzz(this, 60); if (!Torch.toggle(this)) Voice.hint("เปิดไฟฉายไม่ได้"); });
         body.addView(torch, u.lp(-1, u.dp(76), 0, 14));
         torchLabel();
         bar();
         Ui.setRoot(this, root, u.bg);
     }
 
-    private View person(Store.Person p, boolean tile, boolean big) {
+    private View person(Store.Person p, boolean tile, int big) {
         PersonButton b = new PersonButton(this, p.hold ? Store.get(this).holdMs() : 0, () -> call(p),
             () -> Voice.hint("กดค้างไว้ เพื่อโทรหา " + p.name));
         b.setBackground(u.box(u.card));
         b.setClipToOutline(true);
         b.setContentDescription("โทรหา " + p.name + (p.hold ? " กดค้าง" : ""));
         LinearLayout names = u.col();
-        int faceWide = big ? 118 : 92, wide = getResources().getDisplayMetrics().widthPixels;
-        TextView n = u.name(p.name, tile ? 26 : big ? 40 : 32, u.ink, tile ? wide * 9 / 20 - u.dp(36) : wide * 84 / 100 - u.dp(faceWide + 40));
+        int faceWide = big == 2 ? 150 : big == 1 ? 118 : 92, wide = getResources().getDisplayMetrics().widthPixels;
+        TextView n = u.name(p.name, tile ? 26 : big == 2 ? 48 : big == 1 ? 40 : 32, u.ink, tile ? wide * 9 / 20 - u.dp(36) : wide * 84 / 100 - u.dp(faceWide + 40));
         names.addView(n);
-        if (p.hold) names.addView(u.text("กดค้าง", big ? 22 : 18, u.ink));
+        if (p.hold) names.addView(u.text("กดค้าง", big > 0 ? 22 : 18, u.ink));
         View face = u.face(p.i);
         int pad = u.dp(9);
         b.setPadding(pad, pad, pad, pad);
@@ -230,7 +230,10 @@ public class HomeActivity extends Activity {
         TextView t = u.text(on ? "ไฟฉาย เปิดอยู่" : "ไฟฉาย", 22, col);
         t.setPadding(u.dp(12), 0, 0, 0);
         torch.addView(t);
-        torch.setContentDescription(on ? "ไฟฉาย เปิดอยู่" : "ไฟฉาย ปิดอยู่");
+        TextView hold = u.text("กดค้าง", 18, col);
+        hold.setPadding(u.dp(12), 0, 0, 0);
+        torch.addView(hold);
+        torch.setContentDescription(on ? "ไฟฉาย เปิดอยู่ กดค้าง" : "ไฟฉาย ปิดอยู่ กดค้าง");
     }
 
     /** Two fingers held on the clock bar for 3 seconds opens the caregiver page (PIN protected). */

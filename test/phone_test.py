@@ -91,11 +91,11 @@ def check(name, f):
     return good
 
 
-def prefs(more=(), **extra):
+def prefs(more=(), hold=(1,), **extra):
     p = {'light': False, 'autoSpeaker': True, 'speakCaller': True, 'speakBattery': False, 'real1669': False}
     rows = ''
-    for i, (n, num, hold) in enumerate([('หนึ่ง', N1, 0), ('สอง', N2, 1), ('สาม', N3, 0), ('สี่', N4, 0)]):
-        rows += f'<string name="name{i}">{n}</string><string name="num{i}">{num}</string><boolean name="hold{i}" value="{"true" if hold else "false"}"/><boolean name="on{i}" value="true"/><boolean name="more{i}" value="{str(i in more).lower()}"/>'
+    for i, (n, num) in enumerate([('หนึ่ง', N1), ('สอง', N2), ('สาม', N3), ('สี่', N4)]):
+        rows += f'<string name="name{i}">{n}</string><string name="num{i}">{num}</string><boolean name="hold{i}" value="{str(i in hold).lower()}"/><boolean name="on{i}" value="true"/><boolean name="more{i}" value="{str(i in more).lower()}"/>'
     p.update(extra)
     for k, v in p.items():
         rows += f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
@@ -358,6 +358,22 @@ def two_steps(light):
 check('others sit one step in, layout A', lambda: two_steps(False))
 hang_all()
 check('others sit one step in, layout B', lambda: two_steps(True))
+hang_all()
+
+
+def family():
+    prefs(more=(1, 2, 3), hold=(1, 2, 3)); home(); shot('16-family-first')
+    assert not any(find('โทรหา ' + n) for n in ('สอง', 'สาม', 'สี่'))
+    tap('ไฟฉาย'); time.sleep(2); assert find('ไฟฉาย ปิดอยู่'), 'a short tap switched the torch'
+    tap('ไฟฉาย', hold=1500); assert wait('ไฟฉาย เปิดอยู่', 5), 'holding did not switch the torch on'; shot('17-torch-on')
+    tap('ไฟฉาย'); time.sleep(2); assert find('ไฟฉาย เปิดอยู่'), 'a short tap switched the torch off'
+    tap('ไฟฉาย', hold=1500); assert wait('ไฟฉาย ปิดอยู่', 5), 'holding did not switch the torch off'
+    for n in ('สอง', 'สาม', 'สี่'):
+        tap('ดูคนอื่น'); assert find(f'โทรหา {n} กดค้าง', True); shot('18-family-others')
+        tap('โทรหา ' + n); time.sleep(2); assert not calls(), n + ' was called by a short tap'
+        tap('โทรหา ' + n, hold=1500); assert until(calls), n; assert wait(n) and wait('วางสาย', clickable=True)
+        tap('วางสาย'); assert until(lambda: not calls()), calls(); assert wait('โทรหา หนึ่ง')
+check('one person in front, three behind, everything but him needs a hold', family)
 hang_all()
 
 
