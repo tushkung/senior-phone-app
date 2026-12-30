@@ -135,6 +135,43 @@ print(adb('install', '-r', '-g', 'app/build/outputs/apk/debug/app-debug.apk', ok
 sh(f'am start -n {PKG}/.HomeActivity')
 check('first run shows a setup button', lambda: wait('เริ่มตั้งค่า'))
 shot('00-first-run')
+
+
+def import_setup():
+    import json, struct, zipfile, zlib
+    def png(rgb):
+        raw = b''.join(b'\0' + bytes(rgb) * 64 for _ in range(64))
+        c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+        return b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', 64, 64, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(raw)) + c(b'IEND', b'')
+    with zipfile.ZipFile('/tmp/family-setup.zip', 'w') as z:
+        z.writestr('setup.json', json.dumps({'people': [{'name': 'นำเข้าหนึ่ง', 'number': N1}, {'name': 'นำเข้าสอง', 'number': N2, 'hold': True}]}))
+        z.writestr('photo0.jpg', png((200, 40, 40)))
+    adb('push', '/tmp/family-setup.zip', '/sdcard/Download/family-setup.zip')
+    sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/family-setup.zip')
+    tap('เริ่มตั้งค่า')
+    assert wait('ตั้งรหัสผู้ดูแล')
+    boxes = [n for n in nodes() if n.get('class') == 'android.widget.EditText']
+    for n in boxes:
+        b = [int(v) for v in re.findall(r'\d+', n.get('bounds'))]
+        sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text 135790')
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
+    tap('ตกลง')
+    assert wait('ตั้งค่าเครื่อง', 15), 'PIN page did not open settings'
+    for _ in range(6):
+        if find('นำเข้าไฟล์ตั้งค่า', True): break
+        sh('input swipe 360 1200 360 700 400')
+    tap('นำเข้าไฟล์ตั้งค่า')
+    b = wait('family-setup.zip', 8)
+    if not b:
+        tap('Show roots'); tap('Downloads'); b = wait('family-setup.zip', 10)
+    assert b, 'file not shown in the picker'
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
+    time.sleep(4); sh(f'am start -n {PKG}/.HomeActivity')
+    assert wait('โทรหา นำเข้าหนึ่ง') and find('โทรหา นำเข้าสอง กดค้าง'), 'people not imported'
+    shot('00-imported')
+
+
+check('caregiver PIN and one-file setup', import_setup)
 prefs()
 print(sh(f'cmd role add-role-holder android.app.role.DIALER {PKG}; cmd role add-role-holder android.app.role.HOME {PKG}'))
 check('gets the phone app role', lambda: holds('DIALER'))
@@ -252,12 +289,17 @@ def reminder():
 check('medicine reminder wakes the screen and stops when pressed', reminder)
 
 
+def alarms():
+    """Tomorrow's alarm plus the one five minutes from now."""
+    return len(set(re.findall(r'Alarm\{(\w+) [^}]*' + re.escape(PKG) + r'\}', sh('dumpsys alarm'))))
+
+
 def reminder_call():
     t = datetime.strptime(sh('date +%H:%M'), '%H:%M') + timedelta(minutes=2)
     prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home()
     assert wait('ทำแล้ว', 150, True); adb('emu', 'gsm', 'call', N1)
     assert wait('รับสาย', 15, True), 'call hidden by the reminder'
-    assert until(lambda: 'ReminderService' in sh('dumpsys alarm'), 5), 'reminder not set again'
+    assert until(lambda: alarms() >= 2, 6), f'alarms: {alarms()}'
     tap('ไม่รับ')
 check('a call interrupts the reminder, which is set again', reminder_call)
 hang_all()
