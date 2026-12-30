@@ -3,46 +3,81 @@ package com.tas.seniorphone;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import java.util.Locale;
 
 /** Offline Thai speech. Everything still works when the phone has no Thai voice. */
 final class Voice {
     private static TextToSpeech tts;
     private static boolean ready, started;
+    private static final long RETRY = 600_000;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static Context app;
+    private static long failedAt = -RETRY;
 
     static void init(Context c) {
+        app = c.getApplicationContext();
         if (tts != null) return;
-        tts = new TextToSpeech(c.getApplicationContext(), s -> {
-            if (s != TextToSpeech.SUCCESS || tts == null) return;
+        tts = new TextToSpeech(app, s -> MAIN.post(() -> {
+            if (tts == null) return;
+            if (s != TextToSpeech.SUCCESS) { tts.shutdown(); tts = null; return; } // check() starts it again
             started = true;
             check();
             tts.setSpeechRate(0.9f);
-        });
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) {}
+                @Override public void onError(String id) { MAIN.post(Voice::failed); }
+            });
+        }));
     }
 
-    static boolean ready() { return ready; }
+    static boolean ready() { return ready && SystemClock.elapsedRealtime() - failedAt > RETRY; }
 
     /** Again after the caregiver may have installed the Thai voice. */
-    static void check() { if (started) ready = tts.setLanguage(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE; }
+    static void check() {
+        if (tts == null && app != null) { init(app); return; }
+        if (!started) return;
+        ready = tts.setLanguage(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE;
+        failedAt = -RETRY;
+        try { // a voice that lives in the phone also speaks without Wi-Fi
+            android.speech.tts.Voice now = tts.getVoice();
+            if (!ready || now == null || !now.isNetworkConnectionRequired()) return;
+            for (android.speech.tts.Voice v : tts.getVoices())
+                if (v.getLocale().getLanguage().equals(new Locale("th").getLanguage()) && !v.isNetworkConnectionRequired()
+                    && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) { tts.setVoice(v); return; }
+        } catch (RuntimeException e) { /* some engines list no voices: keep the default one */ }
+    }
+
+    /** Speech did not come out: use plain sounds for the next ten minutes, starting with this one. */
+    private static void failed() {
+        failedAt = SystemClock.elapsedRealtime();
+        if (ReminderService.active()) ReminderService.voiceFailed();
+        else if (!CallHub.busy()) chime();
+    }
 
     /** Two notes for a phone without a Thai voice, so plugging in is never silent. */
     static void chime() {
         try {
             android.media.ToneGenerator t = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 90);
             t.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 600);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(t::release, 1200);
+            MAIN.postDelayed(t::release, 1200);
         } catch (RuntimeException e) { /* no free audio track: the picture still shows it */ }
     }
 
     static void say(String text, int usage) {
-        if (!ready) return;
+        if (!ready()) return;
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), "v");
     }
 
-    /** General hints stay silent during a call. */
-    static void hint(String text) { if (!CallHub.busy()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY); }
+    /** General hints never talk over a call or a medicine reminder. */
+    static void hint(String text) { if (!CallHub.busy() && !ReminderService.active()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY); }
 
     static void stop() { if (tts != null) tts.stop(); }
 }

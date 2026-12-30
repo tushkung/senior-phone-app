@@ -37,6 +37,15 @@ public class ReminderService extends Service {
         }
     };
 
+    static boolean active() { return me != null && me.which >= 0; }
+
+    /** The Thai voice failed: play the tone now instead of staying silent. */
+    static void voiceFailed() {
+        if (!active()) return;
+        me.h.removeCallbacks(me.play);
+        me.sound();
+    }
+
     static boolean current(long r) { return me != null && me.which >= 0 && r == round; }
 
     /** The elder pressed "done". A page from an earlier round can not silence a newer one. */

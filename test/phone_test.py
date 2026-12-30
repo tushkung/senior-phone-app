@@ -378,7 +378,7 @@ hang_all()
 
 
 def battery():
-    prefs(more=(1, 2, 3), hold=(1, 2, 3)); home()
+    prefs(more=(1, 2, 3), hold=(1, 2, 3), speakBattery=True); home()
     try:
         for level, plug in ((35, 0), (15, 0), (5, 0), (35, 1), (100, 1)):
             sh(f'dumpsys battery set level {level}; dumpsys battery set ac {plug}; dumpsys battery set usb 0; dumpsys battery set status {2 if plug else 3}')

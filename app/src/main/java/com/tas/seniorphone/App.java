@@ -49,7 +49,6 @@ public class App extends Application {
         if (charging && (first || !was)) full = battery >= 100;
         first = false;
         if (charging) {
-            warned = 101;
             if (battery >= 100 && !full) { full = true; if (day()) say("แบตเต็มแล้ว"); }
             return;
         }
@@ -61,13 +60,14 @@ public class App extends Application {
 
     /** Plugging in is answered at any hour, because the phone is often charged at bedtime. */
     private void plugged() {
+        if (charging) warned = 101; // only once settled, so a loose plug does not repeat the low warning
         if (charging == toldPlug) return;
         toldPlug = charging;
         if (charging) say("เสียบชาร์จแบตแล้ว"); else if (day()) say("ถอดสายชาร์จแล้ว");
     }
 
     private void say(String text) {
-        if (!Store.get(this).speakBattery() || CallHub.busy()) return;
+        if (!Store.get(this).speakBattery() || CallHub.busy() || ReminderService.active()) return;
         if (Voice.ready()) Voice.hint(text); else Voice.chime();
     }
 
