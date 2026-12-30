@@ -1,0 +1,60 @@
+package com.tas.seniorphone;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.role.RoleManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.telecom.TelecomManager;
+
+final class Dialer {
+    private Dialer() {}
+    static final String EMERGENCY = "1669";
+    private static long pendingUntil;
+
+    /** Telecom has reported the call, so CallHub.busy() takes over from here. */
+    static void added() { pendingUntil = 0; }
+
+    static boolean isDefault(Context c) {
+        RoleManager r = c.getSystemService(RoleManager.class);
+        return r != null && r.isRoleAvailable(RoleManager.ROLE_DIALER) && r.isRoleHeld(RoleManager.ROLE_DIALER);
+    }
+
+    /** One request per tap: ignored while Telecom is still starting the last one, or while a call exists. */
+    static boolean call(Activity a, String number) {
+        if (CallHub.busy()) {
+            a.startActivity(new Intent(a, InCallActivity.class));
+            return true;
+        }
+        if (SystemClock.elapsedRealtime() < pendingUntil) return true;
+        return place(a, number);
+    }
+
+    /** Never held back by the guards for normal calls. */
+    static boolean emergency(Activity a) { return Store.get(a).real1669() && place(a, EMERGENCY); }
+
+    /** Fallback: the phone app that came with the device, never this app again. */
+    static boolean systemDialer(Activity a, String number) {
+        String pkg = a.getSystemService(TelecomManager.class).getSystemDialerPackage();
+        if (pkg == null || pkg.equals(a.getPackageName())) return false;
+        try {
+            a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).setPackage(pkg));
+            return true;
+        } catch (RuntimeException e) { return false; }
+    }
+
+    private static boolean place(Activity a, String number) {
+        if (a.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return false;
+        try {
+            Bundle x = new Bundle();
+            if (Store.get(a).autoSpeaker()) x.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
+            pendingUntil = SystemClock.elapsedRealtime() + 10_000;
+            a.getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", number, null), x);
+            return true;
+        } catch (RuntimeException e) { pendingUntil = 0; return false; }
+    }
+}

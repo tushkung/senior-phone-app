@@ -1,0 +1,167 @@
+package com.tas.seniorphone;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
+import android.graphics.Rect;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.util.Base64;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+
+/** All settings live in app-private storage on this phone only. */
+final class Store {
+    static final int PEOPLE = 4, REMINDERS = 4;
+    private static Store me;
+    final Context c;
+    final SharedPreferences p;
+    private final Bitmap[] photos = new Bitmap[PEOPLE];
+
+    static synchronized Store get(Context c) {
+        if (me == null) me = new Store(c.getApplicationContext());
+        return me;
+    }
+
+    private Store(Context c) { this.c = c; p = c.getSharedPreferences("senior", Context.MODE_PRIVATE); }
+
+    static final class Person {
+        int i; String name, number; boolean hold, on;
+        boolean callable() { return on && PhoneNum.validPersonal(number); }
+    }
+
+    Person person(int i) {
+        Person x = new Person();
+        x.i = i;
+        x.name = p.getString("name" + i, "");
+        x.number = p.getString("num" + i, "");
+        x.hold = p.getBoolean("hold" + i, false);
+        x.on = p.getBoolean("on" + i, false);
+        return x;
+    }
+
+    void savePerson(Person x) {
+        p.edit().putString("name" + x.i, x.name).putString("num" + x.i, PhoneNum.normalize(x.number))
+            .putBoolean("hold" + x.i, x.hold).putBoolean("on" + x.i, x.on).apply();
+    }
+
+    /** Null when unknown, or when two people share the number (never show the wrong face). */
+    Person byNumber(String n) {
+        Person hit = null;
+        for (int i = 0; i < PEOPLE; i++) {
+            Person x = person(i);
+            if (x.on && PhoneNum.same(x.number, n)) {
+                if (hit != null) return null;
+                hit = x;
+            }
+        }
+        return hit;
+    }
+
+    boolean lightTheme() { return p.getBoolean("light", false); }
+    boolean autoSpeaker() { return p.getBoolean("autoSpeaker", true); }
+    boolean speakCaller() { return p.getBoolean("speakCaller", true); }
+    boolean speakBattery() { return p.getBoolean("speakBattery", true); }
+    boolean real1669() { return p.getBoolean("real1669", false); }
+    int holdMs() { return p.getInt("holdMs", 1000); }
+
+    private File photoFile(int i) { return new File(c.getFilesDir(), "photo" + i + ".jpg"); }
+
+    synchronized Bitmap photo(int i) {
+        if (photos[i] == null && photoFile(i).exists()) photos[i] = BitmapFactory.decodeFile(photoFile(i).getPath());
+        return photos[i];
+    }
+
+    /** Square, small copy. Re-encoding also drops EXIF data such as location. */
+    void importPhoto(int i, Uri u) throws IOException {
+        Bitmap src = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), u), (d, info, s) -> {
+            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+            float k = 480f / Math.min(w, h);
+            int tw = Math.max(480, Math.round(w * k)), th = Math.max(480, Math.round(h * k));
+            d.setTargetSize(tw, th);
+            int x = (tw - 480) / 2, y = (th - 480) / (th > tw ? 4 : 2);
+            d.setCrop(new Rect(x, y, x + 480, y + 480));
+            d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+        });
+        File tmp = new File(c.getFilesDir(), "photo" + i + ".tmp");
+        try (FileOutputStream o = new FileOutputStream(tmp)) {
+            if (!src.compress(Bitmap.CompressFormat.JPEG, 88, o)) throw new IOException("compress");
+        }
+        if (!tmp.renameTo(photoFile(i))) throw new IOException("rename");
+        synchronized (this) { photos[i] = src; }
+    }
+
+    File voiceFile(int i) { return new File(c.getFilesDir(), "voice" + i); }
+
+    void importVoice(int i, Uri u) throws IOException {
+        File tmp = new File(c.getFilesDir(), "voice" + i + ".tmp");
+        try (InputStream in = c.getContentResolver().openInputStream(u); FileOutputStream o = new FileOutputStream(tmp)) {
+            if (in == null) throw new IOException("open");
+            byte[] b = new byte[16384];
+            long total = 0;
+            for (int n; (n = in.read(b)) > 0; ) {
+                total += n;
+                if (total > 10_000_000) throw new IOException("too large");
+                o.write(b, 0, n);
+            }
+        } catch (IOException | SecurityException e) {
+            tmp.delete();
+            throw new IOException(e);
+        }
+        if (!tmp.renameTo(voiceFile(i))) throw new IOException("rename");
+    }
+
+    // ---- caregiver PIN ----
+    boolean hasPin() { return p.contains("pin"); }
+
+    void setPin(String pin) {
+        byte[] salt = new byte[16];
+        new SecureRandom().nextBytes(salt);
+        p.edit().putString("salt", b64(salt)).putString("pin", b64(kdf(pin, salt))).putInt("bad", 0).putLong("lockUntil", 0).apply();
+    }
+
+    /** Seconds still locked, 0 when free. Uses uptime so changing the clock does not help. */
+    long lockedFor() {
+        long until = p.getLong("lockUntil", 0);
+        if (until == 0) return 0;
+        if (p.getInt("lockBoot", -1) != boot()) { // restarted while locked: serve the full time again
+            until = SystemClock.elapsedRealtime() + penalty(p.getInt("bad", 0));
+            p.edit().putLong("lockUntil", until).putInt("lockBoot", boot()).commit();
+        }
+        long left = until - SystemClock.elapsedRealtime();
+        return left <= 0 ? 0 : (left + 999) / 1000;
+    }
+
+    private int boot() { return android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, 0); }
+    private static long penalty(int bad) { return bad >= 15 ? 600_000 : bad >= 10 ? 300_000 : bad >= 5 ? 60_000 : 0; }
+
+    /** Slow on purpose: call off the main thread. */
+    boolean checkPin(String pin) {
+        if (lockedFor() > 0) return false;
+        byte[] want = Base64.decode(p.getString("pin", ""), Base64.NO_WRAP), salt = Base64.decode(p.getString("salt", ""), Base64.NO_WRAP);
+        if (MessageDigest.isEqual(want, kdf(pin, salt))) {
+            p.edit().putInt("bad", 0).putLong("lockUntil", 0).commit();
+            return true;
+        }
+        int bad = p.getInt("bad", 0) + 1;
+        long wait = penalty(bad);
+        p.edit().putInt("bad", bad).putInt("lockBoot", boot()).putLong("lockUntil", wait == 0 ? 0 : SystemClock.elapsedRealtime() + wait).commit();
+        return false;
+    }
+
+    private static byte[] kdf(String pin, byte[] salt) {
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(new PBEKeySpec(pin.toCharArray(), salt, 40_000, 256)).getEncoded();
+        } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    private static String b64(byte[] b) { return Base64.encodeToString(b, Base64.NO_WRAP); }
+}

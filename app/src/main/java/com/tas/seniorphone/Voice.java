@@ -1,0 +1,35 @@
+package com.tas.seniorphone;
+
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
+
+/** Offline Thai speech. Everything still works when the phone has no Thai voice. */
+final class Voice {
+    private static TextToSpeech tts;
+    private static boolean ready;
+
+    static void init(Context c) {
+        if (tts != null) return;
+        tts = new TextToSpeech(c.getApplicationContext(), s -> {
+            if (s != TextToSpeech.SUCCESS || tts == null) return;
+            ready = tts.setLanguage(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE;
+            tts.setSpeechRate(0.9f);
+        });
+    }
+
+    static boolean ready() { return ready; }
+
+    static void say(String text, int usage) {
+        if (!ready) return;
+        tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), "v");
+    }
+
+    /** General hints stay silent during a call. */
+    static void hint(String text) { if (!CallHub.busy()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY); }
+
+    static void stop() { if (tts != null) tts.stop(); }
+}
