@@ -20,6 +20,7 @@ public class App extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         NotificationManager nm = getSystemService(NotificationManager.class);
         NotificationChannel in = new NotificationChannel("incoming", "สายเข้า", NotificationManager.IMPORTANCE_HIGH);
         in.setSound(null, null); // Telecom plays the ringtone
@@ -35,6 +36,10 @@ public class App extends Application {
             @Override public void onReceive(Context c, Intent i) { onBattery(i); }
         }, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
+
+    static boolean debug;
+    /** For the automatic phone tests; release builds write nothing. */
+    static void trace(String s) { if (debug) android.util.Log.i("SeniorRing", s); }
 
     private void onBattery(Intent i) {
         int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);

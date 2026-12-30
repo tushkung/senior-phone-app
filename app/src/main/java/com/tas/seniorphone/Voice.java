@@ -31,6 +31,10 @@ final class Voice {
             if (s != TextToSpeech.SUCCESS) { tts.shutdown(); tts = null; return; } // check() starts it again
             started = true;
             check();
+            if (!ready && App.debug) { // test phones have no Thai voice: any voice will do
+                ready = tts.setLanguage(Locale.US) >= TextToSpeech.LANG_AVAILABLE;
+                App.trace("voice " + ready);
+            }
             tts.setSpeechRate(0.9f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { MAIN.post(() -> { if (id.equals(now)) await(length); }); }

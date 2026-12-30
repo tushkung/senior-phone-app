@@ -305,6 +305,22 @@ check('leaving a ringing call shows a pop-up, returning removes it', left_page)
 hang_all()
 
 
+def trace(): return re.findall(r'SeniorRing: (\w+)', adb('logcat', '-d', '-s', 'SeniorRing'))
+
+
+def ring_turns():
+    home(); time.sleep(4); adb('logcat', '-c', '-b', 'main'); adb('emu', 'gsm', 'call', N3); assert wait('รับสาย', 15, True)
+    if not until(lambda: 'say' in trace(), 12): print('NO VOICE ON THIS PHONE, turns not tested', trace()); tap('ไม่รับ'); return
+    assert until(lambda: trace().count('say') >= 2, 20), trace()
+    t = trace(); print('RING', t); assert t[:3] == ['say', 'ring', 'say'], t
+    print('\n'.join(l.strip()[:200] for l in sh('dumpsys audio').splitlines() if 'RINGTONE' in l and 'state:' in l))
+    tap('รับสาย'); assert wait('กำลังคุย'); assert until(lambda: trace()[-1:] == ['stop'], 5), trace()
+    time.sleep(8); assert trace()[-1] == 'stop', f'still ringing during the call: {trace()}'
+    tap('วางสาย'); assert until(lambda: not calls()), calls()
+check('ringtone and spoken name take turns and stop when answered', ring_turns)
+hang_all()
+
+
 def stranger():
     home(); adb('emu', 'gsm', 'call', STRANGER)
     assert wait('ไม่รู้จัก', 15); shot('07-stranger')
