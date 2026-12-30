@@ -23,11 +23,13 @@ public class ReminderService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ArrayDeque<Integer> waiting = new ArrayDeque<>();
     private MediaPlayer mp;
-    private int which = -1, left;
+    private int which = -1, left, lastStart;
+    private boolean badFile;
+    private static long round; // one number per time a reminder starts
     private final Runnable play = this::playOnce;
 
-    /** The elder pressed "done" for reminder i. An old page can not silence another reminder. */
-    static void acknowledge(int i) { if (me != null && me.which == i) me.next(); }
+    /** The elder pressed "done". A page from an earlier round can not silence a newer one. */
+    static void acknowledge(long r) { if (me != null && me.which >= 0 && r == round) me.next(); }
 
     /** A call arrived: everything not yet acknowledged comes back five minutes later. */
     static void deferForCall(Context c) {
@@ -35,15 +37,17 @@ public class ReminderService extends Service {
         if (me.which >= 0) Reminders.later(c, me.which);
         for (int i : me.waiting) Reminders.later(c, i);
         me.waiting.clear();
+        me.quiet();
         me.which = -1;
         ReminderActivity.close();
-        me.stopSelf();
+        me.stopSelfResult(me.lastStart);
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onCreate() { super.onCreate(); me = this; }
 
     @Override public int onStartCommand(Intent in, int flags, int id) {
+        lastStart = id;
         int i = in == null ? -1 : in.getIntExtra("i", -1);
         boolean wanted = i >= 0 && Reminders.on(this, i), call = CallHub.busy();
         if (which < 0) foreground(wanted ? i : 0, wanted && !call); // always required after startForegroundService
@@ -62,26 +66,37 @@ public class ReminderService extends Service {
         startForeground(9, b.build());
     }
 
-    private Intent page(int i) { return new Intent(this, ReminderActivity.class).putExtra("i", i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
+    private Intent page(int i) { return new Intent(this, ReminderActivity.class).putExtra("i", i).putExtra("round", round).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
 
-    private void next() {
-        h.removeCallbacks(play);
+    private void quiet() {
+        h.removeCallbacksAndMessages(null);
         release();
         Voice.stop();
+    }
+
+    private void next() {
+        quiet();
         Integer i = waiting.poll();
-        if (i == null) { which = -1; stopSelf(); return; }
+        if (i == null) { which = -1; stopSelfResult(lastStart); return; }
         which = i;
         left = 3;
+        badFile = false;
+        round++;
         foreground(i, true);
         try { startActivity(page(i)); } catch (RuntimeException e) { /* the full-screen notification is still there */ }
         play.run();
     }
 
     private void playOnce() {
+        if (which < 0 || CallHub.busy()) return;
         if (left-- <= 0) { next(); return; } // the page stays on screen until it is pressed
         Ui.buzz(this, 500);
+        sound();
+    }
+
+    private void sound() {
         release();
-        boolean recorded = Store.get(this).voiceFile(which).exists();
+        boolean recorded = !badFile && Store.get(this).voiceFile(which).exists();
         if (!recorded && Voice.ready()) {
             Voice.say(Reminders.text(this, which), AudioAttributes.USAGE_ALARM);
             h.postDelayed(play, 15_000);
@@ -100,7 +115,12 @@ public class ReminderService extends Service {
             mp.setDataSource(this, u);
             mp.setOnPreparedListener(x -> { if (x == mp) x.start(); });
             mp.setOnCompletionListener(x -> { if (x == mp) h.postDelayed(play, 10_000); });
-            mp.setOnErrorListener((x, w, e) -> { if (x == mp) { release(); h.postDelayed(play, 5_000); } return true; });
+            mp.setOnErrorListener((x, w, e) -> {
+                if (x != mp) return true;
+                if (!badFile && Store.get(this).voiceFile(which).exists()) { badFile = true; sound(); } // broken recording: Thai voice or tone now
+                else { release(); h.postDelayed(play, 5_000); }
+                return true;
+            });
             mp.prepareAsync();
             return true;
         } catch (IOException | RuntimeException e) { release(); return false; }

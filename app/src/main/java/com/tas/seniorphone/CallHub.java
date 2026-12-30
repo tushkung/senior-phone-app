@@ -5,11 +5,15 @@ import android.telecom.CallAudioState;
 import android.telecom.VideoProfile;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /** Main-thread view of the calls that Telecom reports. Telecom is the only source of truth. */
 final class CallHub {
     private CallHub() {}
     static final List<Call> calls = new ArrayList<>();
+    private static final Map<Call, Integer> ids = new WeakHashMap<>();
+    private static int lastId;
     static SeniorInCallService service;
     static CallAudioState audio;
     static boolean lastFailed, lastBusy;
@@ -42,17 +46,24 @@ final class CallHub {
         if (calls.contains(c) && c.getState() == Call.STATE_RINGING) c.answer(VideoProfile.STATE_AUDIO_ONLY);
     }
 
+    static void reject(Call c) {
+        if (calls.contains(c) && c.getState() == Call.STATE_RINGING) c.reject(false, null);
+    }
+
     static void end(Call c) {
-        if (!calls.contains(c)) return;
-        if (c.getState() == Call.STATE_RINGING) c.reject(false, null);
-        else if (c.getState() != Call.STATE_DISCONNECTED) c.disconnect();
+        if (calls.contains(c) && c.getState() != Call.STATE_RINGING && c.getState() != Call.STATE_DISCONNECTED) c.disconnect();
     }
 
     static void resume(Call c) {
         if (calls.contains(c) && c.getState() == Call.STATE_HOLDING) c.unhold();
     }
 
-    static int id(Call c) { return System.identityHashCode(c); }
+    /** A number that is never reused, so an old notification button can not reach a newer call. */
+    static int id(Call c) {
+        Integer n = ids.get(c);
+        if (n == null) ids.put(c, n = ++lastId);
+        return n;
+    }
 
     static Call byId(int id) {
         for (Call c : calls) if (id(c) == id) return c;

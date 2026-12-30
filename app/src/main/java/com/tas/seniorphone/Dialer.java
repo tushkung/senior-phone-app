@@ -17,7 +17,9 @@ final class Dialer {
     private static long pendingUntil;
 
     /** Telecom has reported the call, so CallHub.busy() takes over from here. */
-    static void added() { pendingUntil = 0; }
+    static void added(android.telecom.Call c) {
+        if (c.getDetails() != null && c.getDetails().getCallDirection() == android.telecom.Call.Details.DIRECTION_OUTGOING) pendingUntil = 0;
+    }
 
     static boolean isDefault(Context c) {
         RoleManager r = c.getSystemService(RoleManager.class);

@@ -49,7 +49,7 @@ public class CareActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (away && open) { away = false; page(); }
+        if (away && open) { away = false; Reminders.scheduleAll(this); page(); }
     }
 
     // ---- small view helpers ----

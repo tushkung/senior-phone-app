@@ -38,7 +38,7 @@ public class SeniorInCallService extends InCallService {
     @Override public void onCallAdded(Call c) {
         CallHub.service = this;
         CallHub.lastFailed = CallHub.lastBusy = false;
-        Dialer.added();
+        Dialer.added(c);
         CallHub.calls.add(c);
         c.registerCallback(cb, h);
         ReminderService.deferForCall(this);
@@ -121,14 +121,15 @@ public class SeniorInCallService extends InCallService {
             .setContentText(ringing != null ? "โทรเข้ามา" : "กำลังโทร").setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_CALL);
         if (ringing != null) {
             b.setFullScreenIntent(open, true);
-            b.addAction(new Notification.Action.Builder(null, "ไม่รับ", action("end", 2, ringing)).build());
+            b.addAction(new Notification.Action.Builder(null, "ไม่รับ", action("reject", 2, ringing)).build());
             b.addAction(new Notification.Action.Builder(null, "รับสาย", action("answer", 3, ringing)).build());
         } else b.addAction(new Notification.Action.Builder(null, "วางสาย", action("end", 4, c)).build());
         nm.notify(NOTE, b.build());
     }
 
     private PendingIntent action(String a, int code, Call c) {
-        return PendingIntent.getBroadcast(this, code, new Intent(this, CallActionReceiver.class).setAction(a).putExtra("id", CallHub.id(c)),
+        return PendingIntent.getBroadcast(this, code, new Intent(this, CallActionReceiver.class).setAction(a).putExtra("id", CallHub.id(c))
+            .setData(android.net.Uri.fromParts("call", a + CallHub.id(c), null)),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 }

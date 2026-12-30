@@ -137,7 +137,8 @@ final class Store {
             p.edit().putLong("lockUntil", until).putInt("lockBoot", boot()).commit();
         }
         long left = until - SystemClock.elapsedRealtime();
-        return left <= 0 ? 0 : (left + 999) / 1000;
+        if (left <= 0) { p.edit().putLong("lockUntil", 0).apply(); return 0; }
+        return (left + 999) / 1000;
     }
 
     private int boot() { return android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, 0); }

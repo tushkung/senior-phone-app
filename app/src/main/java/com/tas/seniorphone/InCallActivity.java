@@ -69,7 +69,7 @@ public class InCallActivity extends Activity {
         if (c != null) { h.removeCallbacks(close); lastNumber = CallHub.number(c); }
         int st = c == null ? Call.STATE_DISCONNECTED : c.getState();
         String kind = c == null ? "end" : st == Call.STATE_RINGING ? "ring" : st == Call.STATE_ACTIVE ? "talk" : st == Call.STATE_HOLDING ? "hold" : "dial";
-        String key = kind + System.identityHashCode(c) + lastNumber;
+        String key = kind + (c == null ? 0 : CallHub.id(c)) + lastNumber;
         earSensor(kind.equals("talk") || kind.equals("dial"));
         if (key.equals(shownKey)) { speaker(); return; }
         boolean sameButtons = shownKey.startsWith("dial") && kind.equals("talk");
@@ -91,7 +91,7 @@ public class InCallActivity extends Activity {
             yes.setOnClickListener(v -> { if (!early()) CallHub.answer(c); });
             root.addView(yes, u.lp(-1, u.dp(124), 0, 18));
             LinearLayout no = u.button(0, "ไม่รับ", null, u.card, u.ink, 28);
-            no.setOnClickListener(v -> { if (!early()) CallHub.end(c); });
+            no.setOnClickListener(v -> { if (!early()) CallHub.reject(c); });
             root.addView(no, u.lp(u.dp(210), u.dp(80), 0, 28));
         } else if (c != null) {
             if (kind.equals("hold")) {
