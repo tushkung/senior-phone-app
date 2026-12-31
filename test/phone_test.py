@@ -515,7 +515,7 @@ def pictures():
     prefs(more=(1, 2, 3), hold=(1, 2, 3)); circle(); home()
     for i in range(8):
         sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i {i} --ez test true')
-        t = 'หยอดแล้ว' if i == 7 else 'กินแล้ว'
+        t = 'จบการทดสอบ'
         assert wait(t, 10, True), i; b = find(t, True); q = find('ไม่แน่ใจ โทรหา หนึ่ง', True); assert q and q[3] <= 1600, q
         shot(f'40-medicine-{i}'); time.sleep(1); tap(t); assert wait('โทรหา หนึ่ง', 8), 'page did not close'
     assert pref('medLog') is None, 'a trial run was noted as a dose'
@@ -535,6 +535,22 @@ def medicine():
     sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i 1'); time.sleep(6)
     assert not find('กินแล้ว'), 'asked again for a dose that was confirmed today'
 check('unanswered medicine repeats safely, a confirmed dose never returns', medicine)
+
+
+def medicine_crash():
+    """Android ends the app while it speaks: the dose comes back, and the words "take it" are not said again."""
+    t = datetime.fromisoformat(sh("date '+%Y-%m-%dT%H:%M:00'")) + timedelta(minutes=2)
+    prefs(medOn1=True, medAt1=t.hour * 60 + t.minute, pretendVoice=1, medDelay=15000); home(); adb('logcat', '-c', '-b', 'main')
+    assert until(lambda: 'first' in trace(), 160), 'did not start'
+    sh(f'kill -9 $(pidof {PKG})'); time.sleep(3); sh('input keyevent HOME')
+    assert until(lambda: 'again' in trace(), 90), f'never came back {trace()}'
+    assert until(lambda: pref('medState1') == '2', 240), f'no end after three times: {pref("medState1")} {pref("medTry1")}'
+    assert trace().count('first') == 1 and 'again' in trace(), trace()
+    n = len(trace()); time.sleep(40); assert len(trace()) == n, 'still asking after three times'
+    assert '|2' in pref('medLog'), pref('medLog')
+    assert wait('กินแล้ว', 5, True), 'the page must stay for a late answer'; tap('กินแล้ว'); time.sleep(2)
+    assert pref('medState1') == '1', 'a late answer was not stored'
+check('medicine survives a crash, asks three times, takes a late answer', medicine_crash)
 hang_all()
 
 
@@ -550,10 +566,9 @@ def settings():
         tap(t); assert wait('‹  กลับ', 6), t; shot(f'32-settings-{i + 1}'); sh('input keyevent BACK'); assert wait('ตั้งค่าเครื่อง', 6), 'back did not return to the menu'
     tap('เตือนกินยา'); tap('หลังอาหารเช้า'); tap('เปิดเตือนช่วงนี้'); time.sleep(1); shot('33-settings-medicine')
     assert pref('medOn1') == 'true', pref('medOn1')
-    for _ in range(8):
-        if find('ลองเตือนตอนนี้', True): break
-        sh('input swipe 360 1200 360 600 400')
-    tap('ลองเตือนตอนนี้'); assert wait('กินแล้ว', 10, True); time.sleep(1); tap('กินแล้ว'); assert wait('ลองเตือนตอนนี้', 10), 'did not come back to settings'
+    adb('logcat', '-c', '-b', 'main'); tap('ลองเตือนตอนนี้'); assert wait('จบการทดสอบ', 10, True); time.sleep(1)
+    assert not find('กินแล้ว'), 'a trial looks like a real reminder'
+    tap('จบการทดสอบ'); assert wait('ลองเตือนตอนนี้', 10), 'did not come back to settings'
     sh('input keyevent BACK'); assert wait('หลังอาหารเช้า', 6); sh('input keyevent BACK'); assert wait('ตั้งค่าเครื่อง', 6)
 check('six settings groups, back goes one step', settings)
 

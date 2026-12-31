@@ -32,6 +32,7 @@ public class App extends Application {
         nm.createNotificationChannel(rem);
         Voice.init(this);
         Reminders.scheduleAll(this);
+        Reminders.recover(this); // Android may have ended the app between two reminders
         registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { onBattery(i); }
         }, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

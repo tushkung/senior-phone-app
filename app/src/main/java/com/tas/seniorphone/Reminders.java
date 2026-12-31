@@ -16,6 +16,7 @@ import java.util.Locale;
  */
 final class Reminders {
     static final int COUNT = 8, DROPS = 7, WAITING = 0, DONE = 1, UNSURE = 2, SKIPPED = 3, TRIES = 3;
+    private static final long LATE = 3_600_000;
     static final String[] NAME = {"ก่อนอาหารเช้า", "หลังอาหารเช้า", "ก่อนอาหารกลางวัน", "หลังอาหารกลางวัน", "ก่อนอาหารเย็น", "หลังอาหารเย็น", "ก่อนนอน", "หยอดตา"};
     private static final String[] SAY = {"ก่อนข้าวเช้า", "หลังข้าวเช้า", "ก่อนข้าวเที่ยง", "หลังข้าวเที่ยง", "ก่อนข้าวเย็น", "หลังข้าวเย็น", "ก่อนนอน", ""};
     private static final int[] AT = {390, 450, 690, 750, 1020, 1080, 1230, 1260};
@@ -32,53 +33,79 @@ final class Reminders {
         return i == DROPS ? "ถึงเวลาหยอดตา หยอดแล้ว กดเครื่องหมายถูก" : "ถึงเวลากินยา " + SAY[i] + " กินแล้ว กดเครื่องหมายถูก";
     }
 
+    /** Said after the first time. It must stay safe for somebody who already took it. */
     static String again(int i) {
-        return (i == DROPS ? "ถ้าหยอดตาแล้ว" : "ถ้ากินยา " + SAY[i] + " แล้ว") + " กดเครื่องหมายถูก ไม่ต้อง" + (i == DROPS ? "หยอด" : "กิน") + "ซ้ำ ถ้าไม่แน่ใจ กดรูปโทรศัพท์";
+        return (i == DROPS ? "เรื่องยาหยอดตา ถ้าหยอดแล้ว" : "เรื่องยา " + SAY[i] + " ถ้ากินแล้ว") + " กดเครื่องหมายถูก ไม่ต้อง" + (i == DROPS ? "หยอด" : "กิน") + "ซ้ำ ถ้าไม่แน่ใจ กดรูปโทรศัพท์";
     }
 
-    // ---- today's dose ----
-    static int today() { Calendar t = Calendar.getInstance(); return (t.get(Calendar.YEAR) * 100 + t.get(Calendar.MONTH) + 1) * 100 + t.get(Calendar.DAY_OF_MONTH); }
-    private static int now() { Calendar t = Calendar.getInstance(); return t.get(Calendar.HOUR_OF_DAY) * 60 + t.get(Calendar.MINUTE); }
+    static String trial(int i) { return "นี่คือการทดสอบ ไม่ต้อง" + (i == DROPS ? "หยอดตา" : "กินยา"); }
+
+    // ---- one dose: the day it belongs to, its state, and how many times it was asked ----
+    static int dayOf(long ms) {
+        Calendar t = Calendar.getInstance();
+        t.setTimeInMillis(ms);
+        return (t.get(Calendar.YEAR) * 100 + t.get(Calendar.MONTH) + 1) * 100 + t.get(Calendar.DAY_OF_MONTH);
+    }
+    static int today() { return dayOf(System.currentTimeMillis()); }
     static int day(Context c, int i) { return p(c).getInt("medDay" + i, 0); }
     static int state(Context c, int i) { return p(c).getInt("medState" + i, WAITING); }
     static int tries(Context c, int i) { return p(c).getInt("medTry" + i, 0); }
-    private static void put(Context c, int i, int day, int state, int tries) {
-        p(c).edit().putInt("medDay" + i, day).putInt("medState" + i, state).putInt("medTry" + i, tries).commit();
+
+    /** The state and its line in the history are one write. False when the phone could not store it. */
+    private static boolean put(Context c, int i, int day, int state, int tries) {
+        SharedPreferences.Editor e = p(c).edit().putInt("medDay" + i, day).putInt("medState" + i, state).putInt("medTry" + i, tries);
+        if (state == DONE || state == UNSURE) e.putString("medLog", logged(c, i, day, state));
+        return e.commit();
     }
 
-    /** The daily alarm. False when this dose was already confirmed today. */
-    static boolean open(Context c, int i) {
-        if (day(c, i) == today() && state(c, i) == DONE) return false;
-        put(c, i, today(), WAITING, 0);
+    /** A dose that nobody answered must not disappear when the next one starts. */
+    private static void settle(Context c, int i) { if (day(c, i) != 0 && state(c, i) == WAITING) put(c, i, day(c, i), UNSURE, tries(c, i)); }
+
+    /** The daily alarm. True when this dose has to be asked now. at: when it was meant to ring. */
+    static boolean open(Context c, int i, long at) {
+        if (!on(c, i)) return false;
+        int d = dayOf(at), had = day(c, i);
+        if (had == d) return state(c, i) == WAITING && tries(c, i) == 0; // answered, given up, or already being asked
+        settle(c, i);
+        if (System.currentTimeMillis() - at > LATE) { put(c, i, d, UNSURE, 0); return false; } // hours late: the family decides
+        put(c, i, d, WAITING, had > d ? 1 : 0); // the clock was set back: only ask, do not tell to take it
         return true;
     }
 
-    /** A repeat is only wanted while nobody has answered. */
+    /** A dose that nobody has answered. The answer of an older day does not count for it. */
     static boolean unanswered(Context c, int i) { return on(c, i) && day(c, i) != 0 && state(c, i) == WAITING; }
 
-    /** The voice ended without an answer: again after five minutes, three times in all, then it is left to the family. */
-    static void gaveUp(Context c, int i) {
-        if (!unanswered(c, i)) return;
+    /** Stored before a sound is made, so a crash or a call can not make the phone say "take it" twice. 0: asked often enough. */
+    static int begin(Context c, int i) {
         int n = tries(c, i) + 1;
-        put(c, i, day(c, i), n < TRIES ? WAITING : UNSURE, n);
-        if (n < TRIES) later(c, i); else log(c, i, day(c, i), UNSURE);
+        if (n > TRIES) { put(c, i, day(c, i), UNSURE, TRIES); return 0; }
+        return put(c, i, day(c, i), WAITING, n) ? n : 2; // not stored: use the safe words
     }
 
-    /** The tick. The page may be answered late, but only for the dose that it showed. */
-    static void confirm(Context c, int i, int day) {
-        if (day(c, i) != day || state(c, i) == DONE) return;
-        put(c, i, day, DONE, tries(c, i));
-        c.getSystemService(AlarmManager.class).cancel(intent(c, i, true));
-        log(c, i, day, DONE);
+    /** The voice ended without an answer: again after five minutes, three times in all, then it is left to the family. */
+    static void ended(Context c, int i) {
+        if (!unanswered(c, i)) return;
+        if (tries(c, i) < TRIES) { later(c, i); return; }
+        cancelLater(c, i);
+        put(c, i, day(c, i), UNSURE, TRIES);
     }
 
-    /** One line per dose, newest first: day|time of day|minute|state. */
-    private static void log(Context c, int i, int day, int state) {
-        StringBuilder b = new StringBuilder(day + "|" + i + "|" + now() + "|" + state);
+    /** The tick, for the dose that the page showed. 1: stored, 0: that dose is not open any more, -1: could not be stored. */
+    static int confirm(Context c, int i, int day) {
+        if (day(c, i) != day || state(c, i) == SKIPPED) return 0;
+        if (state(c, i) == DONE) return 1;
+        if (!put(c, i, day, DONE, tries(c, i))) return -1;
+        cancelLater(c, i);
+        return 1;
+    }
+
+    /** One line per dose, newest first: day of the dose|time of day|when it was written|state. */
+    private static String logged(Context c, int i, int day, int state) {
+        StringBuilder b = new StringBuilder(day + "|" + i + "|" + System.currentTimeMillis() + "|" + state);
         int n = 1;
         for (String l : p(c).getString("medLog", "").split("\n"))
             if (!l.isEmpty() && !l.startsWith(day + "|" + i + "|") && n++ < 120) b.append('\n').append(l);
-        p(c).edit().putString("medLog", b.toString()).apply();
+        return b.toString();
     }
 
     static List<String> history(Context c) {
@@ -87,7 +114,9 @@ final class Reminders {
             String[] x = l.split("\\|");
             if (x.length != 4) continue;
             int d = Integer.parseInt(x[0]), s = Integer.parseInt(x[3]);
-            out.add(String.format(Locale.US, "%d/%d  ", d % 100, d / 100 % 100) + NAME[Integer.parseInt(x[1])] + (s == DONE ? "  กดว่าแล้ว " + clock(Integer.parseInt(x[2])) : "  ยังไม่ยืนยัน"));
+            long at = Long.parseLong(x[2]);
+            String when = new java.text.SimpleDateFormat(dayOf(at) == d ? "HH:mm" : "d/M HH:mm", Locale.US).format(new java.util.Date(at));
+            out.add(String.format(Locale.US, "%d/%d  ", d % 100, d / 100 % 100) + NAME[Integer.parseInt(x[1])] + (s == DONE ? "  กดว่าแล้ว " + when : "  ยังไม่ยืนยัน"));
         }
         return out;
     }
@@ -104,52 +133,76 @@ final class Reminders {
     static void save(Context c, int i, boolean on, int minute, String own) {
         boolean timing = on != on(c, i) || minute != minute(c, i);
         SharedPreferences.Editor e = p(c).edit();
-        e.putBoolean("medOn" + i, on).putInt("medAt" + i, minute).putString("medText" + i, own.trim()).putBoolean("medMoved", true).apply();
-        if (timing && !(day(c, i) == today() && state(c, i) == DONE)) put(c, i, minute <= now() ? today() : 0, SKIPPED, 0); // a time that passed today starts tomorrow
+        e.putBoolean("medOn" + i, on).putInt("medAt" + i, minute).putString("medText" + i, own.trim());
+        if (timing) e.putLong("medSince" + i, System.currentTimeMillis());
+        e.commit();
+        if (timing) {
+            cancelLater(c, i);
+            boolean passed = clockAt(minute, 0) <= System.currentTimeMillis();
+            if (!(day(c, i) == today() && state(c, i) == DONE)) { settle(c, i); put(c, i, passed ? today() : 0, SKIPPED, 0); } // a time that passed today starts tomorrow
+        }
         schedule(c, i);
     }
 
-    /** Reminders set in versions before 0.4 had no time of day. They must be set again, and the caregiver is told so. */
+    /** Reminders set in versions before 0.4 had no time of day. They must be set again, and the caregiver is told so until they say it is complete. */
     static boolean oldOnes(Context c) {
         if (p(c).getBoolean("medMoved", false)) return false;
         for (int i = 0; i < 4; i++) if (p(c).getBoolean("remOn" + i, false)) return true;
         return false;
     }
 
+    static void allSet(Context c) { p(c).edit().putBoolean("medMoved", true).apply(); }
+
     static void scheduleAll(Context c) { for (int i = 0; i < COUNT; i++) schedule(c, i); }
 
     static void schedule(Context c, int i) {
         if (!on(c, i)) {
-            AlarmManager m = c.getSystemService(AlarmManager.class);
-            m.cancel(intent(c, i, false));
-            m.cancel(intent(c, i, true));
+            c.getSystemService(AlarmManager.class).cancel(intent(c, i, false, 0));
+            cancelLater(c, i);
             return;
         }
-        Calendar t = Calendar.getInstance();
-        t.set(Calendar.HOUR_OF_DAY, minute(c, i) / 60);
-        t.set(Calendar.MINUTE, minute(c, i) % 60);
-        t.set(Calendar.SECOND, 0);
-        t.set(Calendar.MILLISECOND, 0);
-        if (t.getTimeInMillis() <= System.currentTimeMillis()) t.add(Calendar.DAY_OF_YEAR, 1);
-        set(c, t.getTimeInMillis(), intent(c, i, false));
+        long at = clockAt(minute(c, i), 0);
+        if (at <= System.currentTimeMillis()) at = clockAt(minute(c, i), 1);
+        set(c, at, intent(c, i, false, at));
     }
 
-    /** The phone was off: ask about a dose of the last hour, and note older ones of today as unconfirmed. */
-    static void afterBoot(Context c) {
+    private static long clockAt(int minute, int days) {
+        Calendar t = Calendar.getInstance();
+        t.add(Calendar.DAY_OF_YEAR, days);
+        t.set(Calendar.HOUR_OF_DAY, minute / 60);
+        t.set(Calendar.MINUTE, minute % 60);
+        t.set(Calendar.SECOND, 0);
+        t.set(Calendar.MILLISECOND, 0);
+        return t.getTimeInMillis();
+    }
+
+    private static void cancelLater(Context c, int i) { c.getSystemService(AlarmManager.class).cancel(intent(c, i, true, 0)); }
+
+    /**
+     * After a restart, a change of the clock or a crash: finds the latest time each medicine was due.
+     * Up to an hour late it is asked in a few minutes; later than that it is only noted as unconfirmed.
+     */
+    static void recover(Context c) {
+        long now = System.currentTimeMillis();
         for (int i = 0; i < COUNT; i++) {
             if (!on(c, i)) continue;
-            int late = now() - minute(c, i);
-            if (day(c, i) != 0 && day(c, i) < today() && state(c, i) == WAITING) { log(c, i, day(c, i), UNSURE); put(c, i, day(c, i), UNSURE, TRIES); }
-            if (day(c, i) == today()) { if (state(c, i) == WAITING) later(c, i); }
-            else if (late > 0 && late <= 60) { put(c, i, today(), WAITING, 0); later(c, i); }
-            else if (late > 60) { put(c, i, today(), UNSURE, TRIES); log(c, i, today(), UNSURE); }
+            long at = clockAt(minute(c, i), 0), since = p(c).getLong("medSince" + i, 0);
+            if (at > now) at = clockAt(minute(c, i), -1);
+            int d = dayOf(at);
+            boolean late = now - at > LATE;
+            if (day(c, i) == d) {
+                if (state(c, i) != WAITING) continue;
+                if (late) put(c, i, d, UNSURE, tries(c, i)); else later(c, i);
+            } else if (since > 0 && at > since) { // it was due while it was switched on, and never started
+                if (open(c, i, at)) later(c, i);
+            } else if (day(c, i) < d) settle(c, i);
         }
     }
 
     /** Five minutes later: after a call, or because nobody answered. */
     static void later(Context c, int i) {
         int ms = App.debug ? p(c).getInt("medDelay", 300_000) : 300_000;
-        set(c, System.currentTimeMillis() + ms, intent(c, i, true));
+        set(c, System.currentTimeMillis() + ms, intent(c, i, true, 0));
     }
 
     private static void set(Context c, long at, PendingIntent p) {
@@ -170,8 +223,8 @@ final class Reminders {
         c.startForegroundService(new Intent(c, ReminderService.class).setAction("try").putExtra("i", i).putExtra("test", true));
     }
 
-    private static PendingIntent intent(Context c, int i, boolean later) {
-        return PendingIntent.getForegroundService(c, 20 + i + (later ? 100 : 0), new Intent(c, ReminderService.class).setAction("play").putExtra("i", i).putExtra("later", later),
+    private static PendingIntent intent(Context c, int i, boolean later, long at) {
+        return PendingIntent.getForegroundService(c, 20 + i + (later ? 100 : 0), new Intent(c, ReminderService.class).setAction("play").putExtra("i", i).putExtra("later", later).putExtra("at", at),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 }

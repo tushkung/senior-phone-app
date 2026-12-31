@@ -16,7 +16,10 @@ import android.os.PowerManager;
 import java.io.IOException;
 import java.util.ArrayDeque;
 
-/** Plays a family member's recording (or a Thai voice, or a tone) three times, or until acknowledged. */
+/**
+ * Says "time for your medicine" once per dose (a family recording, a Thai voice or a tone). Every later sound only asks whether it was taken.
+ * What is unanswered lives in storage with an alarm behind it, so it survives when Android ends this process.
+ */
 public class ReminderService extends Service {
     private static final AudioAttributes ALARM = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     private static ReminderService me;
@@ -25,6 +28,7 @@ public class ReminderService extends Service {
     private final ArrayDeque<Integer> waiting = new ArrayDeque<>();
     private MediaPlayer mp;
     private int which = -1, left, lastStart;
+    private boolean told; // the words "take it" were used up for this dose
     private boolean badFile;
     private static long round; // one number per time a reminder starts
     private final Runnable play = this::playOnce;
@@ -71,12 +75,12 @@ public class ReminderService extends Service {
         lastStart = id;
         int i = in == null ? -1 : in.getIntExtra("i", -1);
         boolean test = i >= 0 && in.getBooleanExtra("test", false), call = CallHub.busy();
-        boolean wanted = i >= 0 && (test || Reminders.on(this, i) && (in.getBooleanExtra("later", false) ? Reminders.unanswered(this, i) : Reminders.open(this, i)));
+        boolean wanted = i >= 0 && (test || Reminders.on(this, i) && (in.getBooleanExtra("later", false) ? Reminders.unanswered(this, i) : Reminders.open(this, i, in.getLongExtra("at", System.currentTimeMillis()))));
         if (which < 0) foreground(Math.max(i, 0), false); // required after startForegroundService; next() opens the page with its own round
         if (i >= 0 && !test) Reminders.schedule(this, i);
         int job = test ? i + TEST : i;
-        if (wanted && call) { if (!test) Reminders.later(this, i); }
-        else if (wanted && which != job && !waiting.contains(job)) waiting.add(job);
+        if (wanted && !test) Reminders.later(this, i); // also the safety net if this process ends before the answer
+        if (wanted && !call && which != job && !waiting.contains(job)) waiting.add(job);
         if (which < 0) next();
         return START_NOT_STICKY;
     }
@@ -85,7 +89,7 @@ public class ReminderService extends Service {
         int i = job % TEST;
         PendingIntent open = PendingIntent.getActivity(this, 60 + i, page(job), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = new Notification.Builder(this, full ? "reminder" : "ongoing").setSmallIcon(R.drawable.ic_phone)
-            .setContentTitle(Reminders.text(this, i)).setContentIntent(open).setCategory(Notification.CATEGORY_ALARM).setOngoing(true);
+            .setContentTitle(job >= TEST ? "ทดสอบเตือนยา" : "เตือนยา " + Reminders.NAME[i]).setContentIntent(open).setCategory(Notification.CATEGORY_ALARM).setOngoing(true);
         if (full) b.setFullScreenIntent(open, true);
         if (android.os.Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         startForeground(full ? 10 : 9, b.build());
@@ -101,10 +105,16 @@ public class ReminderService extends Service {
 
     private void next() {
         quiet();
-        Integer i = waiting.poll();
+        Integer i;
+        int n = 1;
+        while ((i = waiting.poll()) != null) { // the caregiver may have changed or switched off what was waiting
+            if (i >= TEST) break;
+            if (Reminders.unanswered(this, i) && (n = Reminders.begin(this, i)) > 0) { Reminders.later(this, i); break; }
+        }
         if (i == null) { which = -1; stopSelfResult(lastStart); return; }
         which = i;
-        left = 3;
+        left = i >= TEST ? 1 : 2;
+        told = n > 1;
         badFile = false;
         round++;
         foreground(i, false);
@@ -116,7 +126,8 @@ public class ReminderService extends Service {
 
     private void playOnce() {
         if (which < 0 || CallHub.busy()) return;
-        if (left-- <= 0) { if (which < TEST) Reminders.gaveUp(this, which); next(); return; } // the page stays on screen until it is pressed
+        if (which < TEST && !Reminders.unanswered(this, which)) { ReminderActivity.close(); next(); return; }
+        if (left-- <= 0) { if (which < TEST) Reminders.ended(this, which); next(); return; } // the page stays on screen until it is pressed
         Ui.buzz(this, 500);
         sound();
     }
@@ -124,12 +135,12 @@ public class ReminderService extends Service {
     private void sound() {
         release();
         int i = which % TEST;
-        boolean repeat = which < TEST && Reminders.tries(this, i) > 0; // a recording says "take it", which must not be repeated
-        boolean recorded = !repeat && !badFile && Store.get(this).voiceFile(i).exists();
+        boolean test = which >= TEST, recorded = !test && !told && !badFile && Store.get(this).voiceFile(i).exists();
         if (!recorded && Voice.ready()) {
-            String said = repeat ? Reminders.again(i) : Reminders.text(this, i);
+            String said = test ? Reminders.trial(i) : told ? Reminders.again(i) : Reminders.text(this, i);
             Voice.say(said, AudioAttributes.USAGE_ALARM);
-            App.trace(repeat ? "again" : "first");
+            App.trace(test ? "trial" : told ? "again" : "first");
+            told = true;
             h.postDelayed(play, Voice.longest(said) + 8_000); // after the voice had its chance to fail
             return;
         }
@@ -145,7 +156,7 @@ public class ReminderService extends Service {
             mp.setAudioAttributes(ALARM);
             mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             mp.setDataSource(this, u);
-            mp.setOnPreparedListener(x -> { if (x == mp) x.start(); });
+            mp.setOnPreparedListener(x -> { if (x != mp) return; if (recordedNow) told = true; x.start(); });
             mp.setOnCompletionListener(x -> { if (x == mp) h.postDelayed(play, 10_000); });
             mp.setOnErrorListener((x, w, e) -> {
                 if (x != mp) return true;

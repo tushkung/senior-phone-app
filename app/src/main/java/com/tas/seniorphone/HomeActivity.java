@@ -241,7 +241,8 @@ public class HomeActivity extends Activity {
                 q.leftMargin = u.dp(8);
                 names.addView(press, q);
             }
-            b.addView(names);
+            names.setGravity(Gravity.CENTER);
+            b.addView(names, new LinearLayout.LayoutParams(-1, -2));
         } else {
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.addView(face, new LinearLayout.LayoutParams(u.dp(126), -1));

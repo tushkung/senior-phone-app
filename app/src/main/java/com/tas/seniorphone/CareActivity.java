@@ -35,7 +35,8 @@ public class CareActivity extends Activity {
     private int part = MENU, item = -1; // the page that is open; item: one person or one medicine time
     private Store s;
     private LinearLayout list;
-    private boolean open, away, working;
+    private boolean open, away, working, front;
+    private long awaySince;
     private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override protected void onCreate(Bundle b) {
@@ -51,7 +52,21 @@ public class CareActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        front = true;
+        if (away && android.os.SystemClock.elapsedRealtime() - awaySince > 600_000) { finish(); return; } // left open: PIN again
         if (away && open) { away = false; Voice.check(); Reminders.scheduleAll(this); page(); }
+    }
+
+    @Override protected void onPause() { super.onPause(); front = false; }
+
+    /** The next page that covers this one was opened from here, so coming back needs no PIN. */
+    private void leaving() { away = true; awaySince = android.os.SystemClock.elapsedRealtime(); }
+
+    private void tryMedicine(int i) {
+        if (CallHub.busy()) { toast("วางสายก่อน แล้วลองใหม่"); return; }
+        leaving();
+        Reminders.tryNow(this, i);
+        list.postDelayed(() -> { if (front) away = false; }, 4000); // the trial page did not open
     }
 
     // ---- small view helpers ----
@@ -122,7 +137,7 @@ public class CareActivity extends Activity {
     }
 
     private void leave(Intent i, int code) {
-        away = true;
+        leaving();
         try { startActivityForResult(i, code); }
         catch (RuntimeException e) { away = false; toast("เครื่องนี้เปิดหน้านี้ไม่ได้"); }
     }
@@ -283,6 +298,7 @@ public class CareActivity extends Activity {
             boolean unsure = Reminders.on(this, i) && Reminders.day(this, i) == Reminders.today() && Reminders.state(this, i) == Reminders.UNSURE;
             line(Reminders.NAME[i], Reminders.status(this, i), unsure, () -> go(MEDS, k));
         }
+        if (Reminders.oldOnes(this)) button("ตั้งเวลายาครบทุกช่วงแล้ว", () -> { Reminders.allSet(this); page(); });
         button("ดูประวัติการกดยืนยัน", () -> go(MEDS, HISTORY));
     }
 
@@ -305,6 +321,8 @@ public class CareActivity extends Activity {
             page();
         }, at / 60, at % 60, true).show());
 
+        button("ลองเตือนตอนนี้ (ขึ้นว่าทดสอบ ไม่นับเป็นการกินยา)", () -> tryMedicine(i));
+
         text("รูปยาของช่วงนี้", 20, true);
         text("ถ่ายยาที่ต้องกินช่วงนี้รวมกันบนพื้นเรียบ จะขึ้นให้ดูตอนเตือน ถ้าหมอเปลี่ยนยา ต้องเปลี่ยนรูปด้วย", 16, false);
         android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(s.medPhoto(i).getPath());
@@ -322,8 +340,6 @@ public class CareActivity extends Activity {
         button("บันทึกข้อความ", () -> { Reminders.save(this, i, Reminders.on(this, i), Reminders.minute(this, i), own[0].getText().toString()); toast("บันทึกแล้ว"); });
         button(s.voiceFile(i).exists() ? "เปลี่ยนไฟล์เสียงที่อัดไว้" : "ใช้เสียงที่อัดไว้แทน", () -> leave(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), VOICE + i));
         if (s.voiceFile(i).exists()) button("ลบไฟล์เสียง", () -> { s.voiceFile(i).delete(); page(); });
-
-        button("ลองเตือนตอนนี้ (ไม่นับเป็นการกินยา)", () -> { away = true; Reminders.tryNow(this, i); });
     }
 
     private void screen() {

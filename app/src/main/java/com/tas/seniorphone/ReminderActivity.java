@@ -44,6 +44,13 @@ public class ReminderActivity extends Activity {
         r.setPadding(u.dp(24), u.dp(14), u.dp(24), u.dp(16));
         r.setContentDescription(Reminders.NAME[i]);
 
+        if (test) {
+            android.widget.TextView t = u.text("ทดสอบ ไม่ต้อง" + (drops ? "หยอดตา" : "กินยา"), 26, 0xFF171717);
+            t.setGravity(Gravity.CENTER);
+            t.setBackgroundColor(0xFFFFC247);
+            t.setPadding(0, u.dp(10), 0, u.dp(10));
+            r.addView(t, u.lp(-1, -2, 0, 0));
+        }
         Bitmap pills = BitmapFactory.decodeFile(Store.get(this).medPhoto(i).getPath());
         if (!drops) {
             r.addView(u.icon(SKY[Math.min(3, i / 2)], 0), new LinearLayout.LayoutParams(u.dp(118), u.dp(118)));
@@ -66,14 +73,15 @@ public class ReminderActivity extends Activity {
             r.addView(v, u.lp(-1, 0, 1, 8));
         }
 
-        LinearLayout ok = u.picture(drops ? "หยอดแล้ว" : "กินแล้ว", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_tick, 96);
+        LinearLayout ok = u.picture(test ? "จบการทดสอบ" : drops ? "หยอดแล้ว" : "กินแล้ว", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_tick, 96);
         ok.setOnClickListener(v -> {
             if (SystemClock.elapsedRealtime() - since < 1200) return; // a finger that was already on its way
             Ui.buzz(this, 120);
+            int saved = test ? 0 : Reminders.confirm(this, i, day);
+            if (saved < 0) { Voice.say("บันทึกไม่ได้ กดรูปโทรศัพท์", android.media.AudioAttributes.USAGE_ALARM); return; }
             finish();
-            if (!test) Reminders.confirm(this, i, day);
             ReminderService.acknowledge(round);
-            Voice.hint("เก่งมาก บันทึกแล้ว");
+            if (saved > 0) Voice.hint("เก่งมาก บันทึกแล้ว");
         });
         r.addView(ok, u.lp(-1, u.dp(138), 0, 14));
 
