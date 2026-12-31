@@ -26,15 +26,20 @@ final class Dialer {
         return r != null && r.isRoleAvailable(RoleManager.ROLE_DIALER) && r.isRoleHeld(RoleManager.ROLE_DIALER);
     }
 
+    /** At least one SIM is in the phone; ready: and it works, without a PIN to type for example. */
+    static boolean sim(Context c, boolean ready) {
+        android.telephony.TelephonyManager t = c.getSystemService(android.telephony.TelephonyManager.class);
+        for (int k = 0; k < Math.max(1, t.getPhoneCount()); k++) if (ready ? t.getSimState(k) == android.telephony.TelephonyManager.SIM_STATE_READY : t.getSimState(k) != android.telephony.TelephonyManager.SIM_STATE_ABSENT) return true;
+        return false;
+    }
+
     /**
      * Why a call to the family can not work now, in words to say; null when it can. Not asked for 1669:
      * some networks take emergency calls without a SIM, so that button always tries.
      */
     static String blocked(Context c) {
         if (CallHub.busy()) return null;
-        android.telephony.TelephonyManager t = c.getSystemService(android.telephony.TelephonyManager.class);
-        boolean sim = false;
-        for (int k = 0; k < Math.max(1, t.getPhoneCount()); k++) if (t.getSimState(k) != android.telephony.TelephonyManager.SIM_STATE_ABSENT) sim = true;
+        boolean sim = sim(c, false);
         String why = !sim || App.debug && Store.get(c).p.getBoolean("pretendNoSim", false) ? "ยังไม่ได้ใส่ซิม โทรไม่ได้"
             : android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) != 0 ? "เปิดโหมดเครื่องบินอยู่ โทรไม่ได้" : null;
         if (why != null) Diary.add("dial stopped: " + (sim ? "airplane mode or test" : "no sim"));

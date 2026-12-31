@@ -124,13 +124,4 @@ final class Kit {
         a.getWindow().getDecorView().setSystemUiVisibility(bg == NIGHT ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         f.requestApplyInsets();
     }
-
-    /** Through the SIM. Without the permission the phone app opens with the number filled in. */
-    void sim() {
-        String n = App.me.number();
-        if (n.isEmpty()) { android.widget.Toast.makeText(a, "ใส่เบอร์ในหน้าตั้งค่าก่อน", android.widget.Toast.LENGTH_LONG).show(); return; }
-        boolean may = a.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        try { a.startActivity(new android.content.Intent(may ? android.content.Intent.ACTION_CALL : android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", n, null))); }
-        catch (RuntimeException e) { android.widget.Toast.makeText(a, "เครื่องนี้โทรผ่านซิมไม่ได้", android.widget.Toast.LENGTH_LONG).show(); }
-    }
 }

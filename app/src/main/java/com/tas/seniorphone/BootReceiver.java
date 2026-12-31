@@ -7,7 +7,7 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         NetLink.refresh(c);
-        if ("link".equals(i.getAction())) return;
+        if ("link".equals(i.getAction())) { Trouble.look(c); return; }
         Diary.add("system " + String.valueOf(i.getAction()).replaceAll(".*\\.", ""));
         Reminders.scheduleAll(c);
         Reminders.recover(c);

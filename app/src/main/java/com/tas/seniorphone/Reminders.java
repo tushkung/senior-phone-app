@@ -58,6 +58,7 @@ final class Reminders {
         boolean ok = e.commit();
         Diary.add("med " + i + " day " + day + " state " + state + " tries " + tries + (ok ? "" : " NOT STORED"));
         unsaved = !ok;
+        if (state == UNSURE && day == today()) Trouble.tell(c, "คุณพ่อยังไม่กดยืนยันเรื่องยา " + NAME[i], 12);
         return ok;
     }
     private static boolean unsaved; // the last write failed: what is in memory is not on the disk

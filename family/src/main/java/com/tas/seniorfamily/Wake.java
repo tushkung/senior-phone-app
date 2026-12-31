@@ -8,6 +8,6 @@ import android.content.Intent;
 public class Wake extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         if ("no".equals(i.getAction())) { if (com.tas.seniornet.Calls.get() != null && com.tas.seniornet.Calls.get().id().equals(i.getStringExtra("call"))) com.tas.seniornet.Calls.get().end(); }
-        else App.me.refresh();
+        else { App.me.refresh(); if ("link".equals(i.getAction())) Trouble.look(App.me); }
     }
 }

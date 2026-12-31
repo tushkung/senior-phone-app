@@ -25,7 +25,6 @@ public class CallActivity extends Activity {
     private final Runnable tick = this::tick;
     private TextView line;
     private static long since; // when the talk began
-    private static boolean muted;
     private boolean speaker, answerWaits;
     private String wanted; // the call that was accepted on the notification
     private String asking = "";
@@ -76,7 +75,6 @@ public class CallActivity extends Activity {
         Calls.State s = state();
         if (s == shown) return;
         if (s == Calls.State.TALKING) since = SystemClock.elapsedRealtime();
-        if (shown == null && s != Calls.State.TALKING) { muted = false; }
         shown = s;
         near(s != Calls.State.IDLE && s != Calls.State.RINGING_HERE && !speaker);
         LinearLayout r = k.col(Kit.NIGHT);
@@ -93,25 +91,22 @@ public class CallActivity extends Activity {
         r.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
         LinearLayout row = new LinearLayout(this);
         if (ring) {
-            row.addView(round("ไม่รับ", R.drawable.ic_phone, Kit.RED, 88, 135, () -> Calls.get().end()), new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(round("รับสาย", R.drawable.ic_phone, 0xFF1C7A43, 88, 0, this::answer), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(round("ไม่รับ", R.drawable.ic_phone, Kit.RED, 104, 135, () -> Calls.get().end()), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(round("รับสาย", R.drawable.ic_phone, 0xFF1C7A43, 104, 0, this::answer), new LinearLayout.LayoutParams(0, -2, 1));
         } else if (s != Calls.State.IDLE) {
-            row.addView(round(muted ? "เปิดไมค์" : "ปิดไมค์", R.drawable.ic_mic_off, muted ? 0xFF92400E : 0xFF33434F, 76, 0, () -> { muted = !muted; Calls.get().mute(muted); again(); }), new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(round("วางสาย", R.drawable.ic_phone, Kit.RED, 76, 135, () -> Calls.get().end()), new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(round(speaker ? "ปิดลำโพง" : "ลำโพง", R.drawable.ic_speaker, speaker ? 0xFF1C7A43 : 0xFF33434F, 76, 0, () -> { speaker = !speaker; getSystemService(AudioManager.class).setSpeakerphoneOn(speaker); again(); }), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(round("วางสาย", R.drawable.ic_phone, Kit.RED, 96, 135, () -> Calls.get().end()), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(round(speaker ? "ปิดลำโพง" : "ลำโพง", R.drawable.ic_speaker, speaker ? 0xFF1C7A43 : 0xFF33434F, 96, 0, () -> { speaker = !speaker; getSystemService(AudioManager.class).setSpeakerphoneOn(speaker); again(); }), new LinearLayout.LayoutParams(0, -2, 1));
         }
         r.addView(row, k.wide(0));
-        if (s != Calls.State.IDLE && !ring) r.addView(k.button("กดค้าง เพื่อโทรผ่านซิม", R.drawable.ic_press, 0, Kit.WHITE, Kit.WHITE, 17, true, () -> { Calls.get().end(); k.sim(); finish(); }), k.wide(18));
-        if (s == Calls.State.IDLE && App.me.simNext) r.addView(k.button("กดค้าง เพื่อโทรผ่านซิม", R.drawable.ic_press, Kit.WHITE, Kit.INK, 0, 20, true, () -> { k.sim(); finish(); }), k.wide(18));
         k.show(r, Kit.NIGHT);
         tick();
         h.removeCallbacksAndMessages(null);
-        if (s == Calls.State.IDLE) { if (App.me.last.isEmpty()) finish(); else h.postDelayed(this::finish, App.me.simNext ? 12_000 : 1500); }
+        if (s == Calls.State.IDLE) { if (App.me.last.isEmpty()) finish(); else h.postDelayed(this::finish, 1800); }
         else h.postDelayed(tick, 1000);
     }
 
     /** Draws the same state again after a button changed its look; the clock goes on. */
-    private void again() { long t = since; shown = null; boolean m = muted; draw(); since = t; muted = m; }
+    private void again() { long t = since; shown = null; draw(); since = t; }
 
     private void tick() {
         Calls.State s = state();

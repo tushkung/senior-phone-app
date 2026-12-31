@@ -34,12 +34,14 @@ final class Mailbox {
     private volatile long heard = -SILENCE;
     private volatile String lastId = ""; // the newest one that was handled
     private volatile long clock; // server time minus this phone's running time, so a wrong clock here does no harm
+    private final android.content.SharedPreferences memory;
     private boolean on;
 
     Mailbox(Context c, String server, Reader r) {
         this.c = c.getApplicationContext();
         this.server = server;
         reader = r;
+        memory = this.c.getSharedPreferences("mail", Context.MODE_PRIVATE);
         awake = this.c.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "senior:mail");
         awake.setReferenceCounted(false);
         this.c.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
@@ -54,7 +56,7 @@ final class Mailbox {
         if (boxes.equals(this.boxes) && server.equals(this.server)) { check(); return; }
         this.server = server;
         this.boxes = boxes;
-        lastId = "";
+        lastId = boxes.equals(memory.getString("of", "")) ? memory.getString("last", "") : "";
         again();
     }
 
@@ -119,6 +121,7 @@ final class Mailbox {
                     h.post(() -> {
                         if (mine != turn) return; // the next connection brings it again
                         lastId = j.optString("id");
+                        memory.edit().putString("last", lastId).putString("of", boxes).apply(); // after a restart, messages that came meanwhile are fetched
                         reader.mail(j.optString("topic"), j.optString("message"));
                     });
                 }

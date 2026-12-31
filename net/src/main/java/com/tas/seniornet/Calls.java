@@ -23,6 +23,8 @@ public final class Calls {
         void ended(int peer, End why, boolean incoming);
         /** The other phone told how it is, for example its battery. */
         default void news(int peer, JSONObject j) {}
+        /** Something went wrong over there. */
+        default void note(int peer, JSONObject j) {}
         default void online(boolean on) {}
     }
     /** Answers "how are you" on the elder's phone. Null: say nothing. */
@@ -112,6 +114,12 @@ public final class Calls {
     public void mute(boolean m) { if (talk != null) talk.mute(m); }
     public void hold(boolean on) { if (talk != null) talk.hold(on); }
 
+    /** A message that is not about a call. done: whether the server has it. */
+    public void tell(int i, JSONObject j, java.util.function.Consumer<Boolean> done) {
+        if (!peers.containsKey(i)) { done.accept(false); return; }
+        post(i, "note", UUID.randomUUID().toString(), j, null, done);
+    }
+
     /** Asks the other phone how it is. */
     public void ask(int i) { if (peers.containsKey(i)) post(i, "how", asked = UUID.randomUUID().toString(), null); }
 
@@ -169,7 +177,8 @@ public final class Calls {
         } catch (RuntimeException | UnsatisfiedLinkError e) { h.post(() -> { if (mine.equals(id)) finish(End.FAILED); }); return false; }
     }
 
-    private void post(int to, String kind, String id, JSONObject more, String sdp) {
+    private void post(int to, String kind, String id, JSONObject more, String sdp) { post(to, kind, id, more, sdp, null); }
+    private void post(int to, String kind, String id, JSONObject more, String sdp, java.util.function.Consumer<Boolean> done) {
         Pair p = peers.get(to);
         if (p == null) return;
         try {
@@ -178,9 +187,10 @@ public final class Calls {
             if (sdp != null) j.put("sdp", sdp);
             String box = p.box(!elder);
             mail.send(box, p.seal(box, j.toString()), () -> !kind.equals("call") || id.equals(this.id), ok -> {
+                if (done != null) done.accept(ok);
                 if (!ok && id.equals(this.id) && state == State.CALLING) finish(End.OFFLINE);
             });
-        } catch (JSONException | java.security.GeneralSecurityException | java.io.IOException e) { if (id.equals(this.id)) finish(End.FAILED); }
+        } catch (JSONException | java.security.GeneralSecurityException | java.io.IOException e) { if (done != null) done.accept(false); if (id.equals(this.id)) finish(End.FAILED); }
     }
     private void post(int to, String kind, String id, String sdp) { post(to, kind, id, null, sdp); }
 
@@ -234,6 +244,11 @@ public final class Calls {
             case "how":
                 JSONObject n = age > OLD || status == null ? null : status.now(from);
                 if (n != null) post(from, "fine", call, n, null);
+                break;
+            case "note":
+                if (seen.contains(call)) return;
+                seen.addLast(call);
+                out.note(from, j);
                 break;
             case "fine": if (call.equals(asked) && age <= OLD) out.news(from, j); break;
             default:

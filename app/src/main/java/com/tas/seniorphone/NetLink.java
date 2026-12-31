@@ -41,7 +41,7 @@ final class NetLink implements Calls.Listener {
         if (k == null && all.isEmpty()) return;
         if (k == null) {
             k = Calls.start(app, true, server(app), ME);
-            k.status = i -> how();
+            k.status = NetLink::how;
             k.ready = i -> !CallHub.busy() && Store.get(app).person(i).callable();
             account();
         }
@@ -81,7 +81,7 @@ final class NetLink implements Calls.Listener {
     private static void poke(Context c, boolean on) {
         PendingIntent p = PendingIntent.getBroadcast(c, 900, new Intent(c, BootReceiver.class).setAction("link"), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager a = c.getSystemService(AlarmManager.class);
-        if (on) a.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 900_000, 900_000, p); else a.cancel(p);
+        if (on) a.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 900_000, p); else a.cancel(p);
     }
 
     private static PhoneAccountHandle handle() { return new PhoneAccountHandle(new ComponentName(app, NetConnectionService.class), "net"); }
@@ -130,12 +130,12 @@ final class NetLink implements Calls.Listener {
             if (CallHub.busy() || !p.callable()) return;
             String why = Dialer.blocked(app);
             Diary.add("net call goes on by sim" + (why == null ? "" : ": not possible"));
-            if (why != null) Voice.hint("โทรไม่ติด"); else Dialer.place(app, p.number);
+            if (why != null || !Dialer.place(app, p.number)) { Voice.hint("โทรไม่ติด"); Trouble.tell(app, "คุณพ่อโทรหา " + p.name + " ไม่ติด ทั้งผ่านเน็ตและซิม", 0); }
         }, 500);
     }
 
-    private static JSONObject how() {
-        try { return new JSONObject().put("battery", App.battery).put("charging", App.charging); } catch (JSONException e) { return null; }
+    private static JSONObject how(int peer) {
+        try { return new JSONObject().put("main", peer == Trouble.to(app)).put("battery", App.battery).put("charging", App.charging); } catch (JSONException e) { return null; }
     }
 
     // ---- what the other side does ----
@@ -158,8 +158,15 @@ final class NetLink implements Calls.Listener {
         NetConnection l = line;
         line = null;
         if (l != null) l.over(why);
+        if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED)) Trouble.tell(app, "คุณพ่อโทรหา " + Store.get(app).person(peer).name + " ผ่านเน็ตไม่ติด เปลี่ยนไปโทรผ่านซิมแล้ว", 1);
         if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.NO_ANSWER || why == Calls.End.FAILED)) sim(peer);
     }
 
-    @Override public void online(boolean on) { Diary.add(on ? "net online" : "net offline"); }
+    @Override public void online(boolean on) { Diary.add(on ? "net online" : "net offline"); if (on) Trouble.send(app); }
+
+    /** Another family phone has a problem: passed on to the one who looks after all of them. */
+    @Override public void note(int peer, JSONObject j) {
+        String t = j.optString("text");
+        if (peer != Trouble.to(app) && !t.isEmpty()) Trouble.tell(app, "เครื่อง" + Store.get(app).person(peer).name + ": " + t.substring(0, Math.min(200, t.length())), 1);
+    }
 }

@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -32,17 +33,15 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 
-/** The father's picture, how his phone is, and two ways to call him. The settings are the second page. */
+/** His picture and one button. The app itself chooses internet or SIM. The settings are the second page. */
 public class MainActivity extends Activity {
     private final App app = App.me;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Kit k = new Kit(this);
     private final Runnable ask = this::ask;
     private boolean setup, callWaits;
+    private long pressed;
     private EditText code, name, number;
 
     @Override protected void onCreate(Bundle b) { super.onCreate(b); setup = app.link() == null; }
@@ -92,51 +91,38 @@ public class MainActivity extends Activity {
         card.setBackground(k.plate(Kit.WHITE, 0, 20));
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setPadding(k.dp(20), k.dp(20), k.dp(20), k.dp(16));
-        card.addView(k.face(190));
-        long seen = app.p.getLong("seen", 0);
-        boolean on = Calls.get() != null && Calls.get().online(), fresh = System.currentTimeMillis() - seen < 15 * 60_000;
-        TextView state = k.text(!on ? "มือถือเครื่องนี้ยังไม่ต่อเน็ต" : fresh ? "● เครื่องพร้อมรับสาย" : seen == 0 ? "กำลังถามเครื่องของ" + app.dad() : "เครื่องของ" + app.dad() + "ยังไม่ตอบ", 18, on && fresh ? Kit.GREEN : 0xFF92400E, true);
-        state.setGravity(Gravity.CENTER);
-        card.addView(state, k.wide(14));
-        if (seen > 0) {
+        card.addView(k.face(240));
+        card.setOnClickListener(v -> call());
+        card.setContentDescription("รูป" + app.dad());
+        long seen = app.p.getLong("seen", 0), at = app.p.getLong("troubleAt", 0);
+        boolean main = Trouble.main(app), bad = main && System.currentTimeMillis() - at < 24 * 3_600_000L;
+        if (main && seen > 0) { // only for the one who looks after the phones
             int bat = app.p.getInt("battery", -1);
-            LinearLayout two = new LinearLayout(this);
-            two.addView(fact("แบตเตอรี่", bat < 0 ? "-" : bat + "%" + (app.p.getBoolean("charging", false) ? " ชาร์จอยู่" : "")), new LinearLayout.LayoutParams(0, -2, 1));
-            two.addView(fact("อัปเดตล่าสุด", when(seen)), new LinearLayout.LayoutParams(0, -2, 1));
-            card.addView(two, k.wide(14));
+            TextView t = k.text("แบต " + (bat < 0 ? "-" : bat + "%") + (app.p.getBoolean("charging", false) ? " ⚡" : "") + "  ติดต่อได้ล่าสุด " + Trouble.time(seen), 16, Kit.SOFT, false);
+            t.setGravity(Gravity.CENTER);
+            card.addView(t, k.wide(14));
         }
         r.addView(card, k.wide(10));
-
-        long last = app.p.getLong("lastCall", 0);
-        TextView note = k.text(!app.last.isEmpty() && app.simNext ? app.last + "\nกดค้างปุ่มล่าง เพื่อโทรผ่านซิม" : last == 0 ? "" : (app.p.getBoolean("lastIn", false) ? app.dad() + "โทรมาล่าสุด " : "โทรหาล่าสุด ") + when(last), 16, app.simNext ? 0xFF92400E : Kit.SOFT, app.simNext);
+        TextView note = k.text(bad ? "แจ้งปัญหา " + Trouble.time(at) + "\n" + app.p.getString("trouble", "") : "", 17, 0xFF92400E, true);
         note.setGravity(Gravity.CENTER);
         r.addView(note, new LinearLayout.LayoutParams(-1, 0, 1));
         boolean busy = Calls.get() != null && Calls.get().state() != Calls.State.IDLE;
-        r.addView(busy ? k.button("กลับไปที่สาย", R.drawable.ic_phone, Kit.GREEN, Kit.WHITE, 0, 22, false, () -> startActivity(new Intent(this, CallActivity.class)))
-            : k.button("โทรหา" + app.dad() + " (ฟรี)", R.drawable.ic_phone, Kit.GREEN, Kit.WHITE, 0, 22, false, this::call), k.wide(0));
-        r.addView(k.button("กดค้าง เพื่อโทรผ่านซิม", R.drawable.ic_press, Kit.PAPER, Kit.INK, Kit.INK, 17, true, k::sim), k.wide(12));
+        LinearLayout go = busy ? k.button("กลับไปที่สาย", R.drawable.ic_phone, Kit.GREEN, Kit.WHITE, 0, 26, false, () -> startActivity(new Intent(this, CallActivity.class)))
+            : k.button("โทรหา" + app.dad(), R.drawable.ic_phone, Kit.GREEN, Kit.WHITE, 0, 26, false, this::call);
+        go.setMinimumHeight(k.dp(104));
+        r.addView(go, k.wide(0));
         k.show(r, Kit.PAPER);
     }
 
-    private View fact(String what, String value) {
-        LinearLayout l = k.col(0);
-        l.addView(k.text(what, 14, Kit.SOFT, false));
-        l.addView(k.text(value, 20, Kit.INK, true));
-        return l;
-    }
-
-    private static String when(long t) {
-        boolean today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()).equals(new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(t)));
-        return new SimpleDateFormat(today ? "HH:mm" : "d/M HH:mm", Locale.US).format(new Date(t)) + (today ? " น." : "");
-    }
-
     private void call() {
-        if (!app.mic()) { callWaits = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); return; }
+        if (SystemClock.elapsedRealtime() - pressed < 1500) return; // one call for a double tap
+        pressed = SystemClock.elapsedRealtime();
         app.last = "";
-        app.simNext = false;
-        if (Calls.get() == null || !Calls.get().online()) { app.last = "มือถือเครื่องนี้ยังไม่ต่อเน็ต"; app.simNext = true; page(); return; }
-        if (!App.debug && getSystemService(android.media.AudioManager.class).getMode() != android.media.AudioManager.MODE_NORMAL) { toast("กำลังใช้สายอื่นอยู่ วางสายนั้นก่อน"); return; }
-        if (Calls.get().call(App.DAD) != null) startActivity(new Intent(this, CallActivity.class));
+        if (!app.mic() && !callWaits) { callWaits = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE}, 1); return; }
+        callWaits = false;
+        if (!App.debug && getSystemService(android.media.AudioManager.class).getMode() != android.media.AudioManager.MODE_NORMAL) { toast("กำลังใช้สายอื่นอยู่"); return; }
+        if (app.mic() && Calls.get() != null && Calls.get().online() && Calls.get().call(App.DAD) != null) startActivity(new Intent(this, CallActivity.class));
+        else { app.sim(); Trouble.local(app, "ต่อเน็ตไม่ได้ตอนโทรหา" + app.dad() + " จึงโทรผ่านซิม", 6); }
     }
 
     // ---- settings ----
@@ -157,6 +143,7 @@ public class MainActivity extends Activity {
         }
         r.addView(k.text("ให้สายเข้าดังได้แน่นอน", 20, Kit.INK, true), k.wide(18));
         boolean all = row(r, "ไมโครโฟน", app.mic(), () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2));
+        all &= row(r, "โทรผ่านซิมเองเมื่อเน็ตไม่ติด", checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED, () -> requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 2));
         all &= row(r, "แจ้งเตือนสายเข้า", getSystemService(NotificationManager.class).areNotificationsEnabled(), () -> {
             if (Build.VERSION.SDK_INT >= 33 && shouldAsk()) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
             else open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
@@ -173,8 +160,6 @@ public class MainActivity extends Activity {
         ImageView face = k.face(110);
         r.addView(face);
         r.addView(k.button("เลือกรูป", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, () -> { keep(); pick(); }), k.wide(8));
-        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
-            r.addView(k.button("อนุญาตให้โทรผ่านซิมจากแอปนี้", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, () -> requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 2)), k.wide(8));
         r.addView(k.button("เสร็จแล้ว", 0, Kit.GREEN, Kit.WHITE, 0, 20, false, () -> { keep(); setup = false; page(); }), k.wide(18));
         r.addView(k.button("ยกเลิกการเชื่อม", 0, Kit.WHITE, 0xFFB91C1C, 0xFFB91C1C, 16, false, () -> new AlertDialog.Builder(this).setTitle("ยกเลิกการเชื่อม?")
             .setMessage("จะโทรผ่านเน็ตไม่ได้ จนกว่าจะวางรหัสใหม่").setNegativeButton("ไม่", null).setPositiveButton("ยกเลิกการเชื่อม", (d, w) -> { app.p.edit().remove("link").remove("seen").commit(); app.refresh(); page(); }).show()), k.wide(30));
@@ -223,11 +208,18 @@ public class MainActivity extends Activity {
     private void link(String text) {
         Pair p = Pair.parse(text);
         if (p == null) { toast("ไม่พบรหัสที่ถูกต้อง คัดลอกข้อความมาใหม่ทั้งข้อความ"); return; }
-        app.p.edit().putString("link", p.code()).remove("asked").commit();
+        android.content.SharedPreferences.Editor e = app.p.edit().putString("link", p.code()).remove("asked");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("เบอร์\\s*([+0-9][0-9 -]{8,})").matcher(text);
+        if (m.find()) e.putString("number", m.group(1).replaceAll("[^0-9+]", "")); // comes with the code
+        e.commit();
+        name = number = null;
         app.refresh();
         toast("เชื่อมแล้ว");
         page();
-        if (!app.mic()) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2);
+        java.util.List<String> ask = new java.util.ArrayList<>(java.util.Arrays.asList(Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE));
+        if (Build.VERSION.SDK_INT >= 33) ask.add(Manifest.permission.POST_NOTIFICATIONS);
+        ask.removeIf(x -> checkSelfPermission(x) == PackageManager.PERMISSION_GRANTED);
+        if (!ask.isEmpty()) requestPermissions(ask.toArray(new String[0]), 2);
     }
 
     private void pick() {
@@ -270,9 +262,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (p.length > 0 && p[0].endsWith("POST_NOTIFICATIONS")) app.p.edit().putBoolean("askedNotify", true).apply();
-        if (callWaits && app.mic()) { callWaits = false; call(); return; }
-        if (callWaits) toast("ต้องอนุญาตไมโครโฟนก่อน จึงจะคุยได้");
-        callWaits = false;
+        if (callWaits) { pressed = 0; call(); return; } // without the microphone it goes by SIM
         page();
     }
 }

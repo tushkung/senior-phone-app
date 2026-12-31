@@ -289,7 +289,7 @@ public class CareActivity extends Activity {
 
     private void menu() {
         text("ตั้งค่าเครื่อง", 26, true);
-        List<String> bad = problems();
+        List<String> bad = problems(this);
         group(READY, "ความพร้อมของเครื่อง", bad.isEmpty() ? "พร้อมใช้งาน" : "ต้องแก้: " + String.join(", ", bad), !bad.isEmpty());
         StringBuilder who = new StringBuilder();
         for (int i = 0; i < Store.PEOPLE; i++) if (s.person(i).on) who.append(who.length() == 0 ? "" : ", ").append(s.person(i).name);
@@ -309,18 +309,18 @@ public class CareActivity extends Activity {
     }
 
     /** What would keep the phone from doing its work, in a few words each. */
-    private List<String> problems() {
+    static List<String> problems(android.content.Context c) {
         List<String> b = new ArrayList<>();
-        RoleManager m = getSystemService(RoleManager.class);
+        RoleManager m = c.getSystemService(RoleManager.class);
         if (!m.isRoleHeld(RoleManager.ROLE_DIALER)) b.add("ยังไม่เป็นแอปโทรศัพท์หลัก");
         if (!m.isRoleHeld(RoleManager.ROLE_HOME)) b.add("ยังไม่เป็นหน้าหลัก");
-        if (getSystemService(TelephonyManager.class).getSimState() != TelephonyManager.SIM_STATE_READY) b.add("ซิมไม่พร้อม");
-        if (Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0) b.add("เปิดโหมดเครื่องบินอยู่");
-        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) b.add("ยังไม่ได้สิทธิ์โทรออก");
-        if (!Reminders.exact(this)) b.add("ยังไม่ได้สิทธิ์เตือนยาตรงเวลา");
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) b.add("ยังไม่ได้สิทธิ์แจ้งเตือน");
-        if (!NetLink.links(this).isEmpty() && (!NetLink.mic(this) || !getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))) b.add("โทรผ่านเน็ตยังไม่ได้สิทธิ์ครบ");
-        android.media.AudioManager a = getSystemService(android.media.AudioManager.class);
+        if (!Dialer.sim(c, true)) b.add("ซิมไม่พร้อม");
+        if (Settings.Global.getInt(c.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0) b.add("เปิดโหมดเครื่องบินอยู่");
+        if (c.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) b.add("ยังไม่ได้สิทธิ์โทรออก");
+        if (!Reminders.exact(c)) b.add("ยังไม่ได้สิทธิ์เตือนยาตรงเวลา");
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) b.add("ยังไม่ได้สิทธิ์แจ้งเตือน");
+        if (!NetLink.links(c).isEmpty() && (!NetLink.mic(c) || !c.getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName()))) b.add("โทรผ่านเน็ตยังไม่ได้สิทธิ์ครบ");
+        android.media.AudioManager a = c.getSystemService(android.media.AudioManager.class);
         if (a.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL || a.getStreamVolume(android.media.AudioManager.STREAM_RING) == 0) b.add("ปิดเสียงเรียกเข้าอยู่");
         if (a.getStreamVolume(android.media.AudioManager.STREAM_ALARM) == 0) b.add("ปิดเสียงเตือนยาอยู่");
         return b;
@@ -529,12 +529,17 @@ public class CareActivity extends Activity {
         title("โทรผ่านเน็ต", R.drawable.ic_phone, HUE[FAMILY], 20);
         boolean on2 = NetLink.linked(this, i);
         text(on2 ? "เชื่อมแล้ว โทรผ่านเน็ตก่อน ถ้าไม่ติดจะโทรผ่านซิมเอง  " + (NetLink.online() ? "ตอนนี้ต่อเน็ตอยู่" : "ตอนนี้ยังไม่ต่อเน็ต") : "ให้คนนี้ลงแอปครอบครัวในมือถือ Android แล้วส่งรหัสเชื่อมให้ รหัสเหมือนกุญแจ อย่าส่งให้คนอื่น", 16, false);
+        if (on2) check("ส่งแจ้งปัญหาของเครื่องนี้ไปที่คนนี้ (เลือกได้คนเดียว)", Trouble.to(this) == i, v -> { if (v) s.p.edit().putInt("main", i).apply(); page(); });
+        EditText own = field("เบอร์ของเครื่องนี้ ใส่ไปกับรหัส เพื่อให้โทรผ่านซิมแทนได้", s.p.getString("ownNumber", ""), InputType.TYPE_CLASS_PHONE);
         if (!p.callable()) text("บันทึกชื่อและเบอร์ก่อน", 16, false);
         else button(on2 ? "ส่งรหัสเชื่อมอีกครั้ง" : "สร้างและส่งรหัสเชื่อม", () -> {
             if (!NetLink.mic(this)) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3); return; }
+            String mine = PhoneNum.normalize(own.getText().toString());
+            if (!PhoneNum.validPersonal(mine)) { toast("ใส่เบอร์ของเครื่องนี้ก่อน"); return; }
+            s.p.edit().putString("ownNumber", mine).apply();
             String code = NetLink.code(this, i);
             if (code == null) { toast("บันทึกไม่สำเร็จ พื้นที่เครื่องอาจเต็ม"); return; }
-            leave(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "รหัสเชื่อมแอปโทรหาพ่อ คัดลอกข้อความนี้ทั้งหมด แล้วเปิดแอปกดวางรหัส\n" + code), "ส่งรหัสเชื่อม"), 0);
+            leave(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "รหัสเชื่อมแอปโทรหาพ่อ คัดลอกข้อความนี้ทั้งหมด แล้วเปิดแอปกดวางรหัส\n" + code + "\nเบอร์ " + mine), "ส่งรหัสเชื่อม"), 0);
         });
         if (on2) careful("ยกเลิกการเชื่อม", () -> { NetLink.unlink(this, i); page(); });
     }

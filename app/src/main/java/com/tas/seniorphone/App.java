@@ -66,6 +66,7 @@ public class App extends Application {
         if (step >= warned) return;
         warned = step;
         Diary.add("battery low " + battery + "%");
+        Trouble.tell(this, "เครื่องคุณพ่อแบตเหลือ " + battery + "% ยังไม่ได้ชาร์จ", 1);
         if (step == 5 || day()) say(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : "แบตใกล้หมด ช่วยเสียบสายชาร์จด้วย");
     }
 

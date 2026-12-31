@@ -22,7 +22,6 @@ public class App extends Application implements Calls.Listener {
     SharedPreferences p;
     Runnable ui; // the page in front
     String last = ""; // how the last call ended, in words
-    boolean simNext; // the last internet call did not come through
 
     @Override public void onCreate() {
         super.onCreate();
@@ -34,6 +33,7 @@ public class App extends Application implements Calls.Listener {
         in.setSound(null, null); // LinkService rings
         nm.createNotificationChannel(in);
         nm.createNotificationChannel(new NotificationChannel("missed", "สายที่ไม่ได้รับ", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("trouble", "เครื่องคุณพ่อมีปัญหา", NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel("link", "รอรับสาย", NotificationManager.IMPORTANCE_MIN));
         refresh();
     }
@@ -55,7 +55,7 @@ public class App extends Application implements Calls.Listener {
         Calls.get().peers(server, k == null ? Collections.emptyMap() : Collections.singletonMap(DAD, k));
         PendingIntent poke = PendingIntent.getBroadcast(this, 1, new Intent(this, Wake.class).setAction("link"), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager a = getSystemService(AlarmManager.class);
-        if (k == null) a.cancel(poke); else a.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 900_000, 900_000, poke);
+        if (k == null) a.cancel(poke); else a.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 1_200_000, poke);
         if (k == null) stopService(new Intent(this, LinkService.class)); else LinkService.show(this);
     }
 
@@ -69,25 +69,45 @@ public class App extends Application implements Calls.Listener {
 
     @Override public void ended(int peer, Calls.End why, boolean incoming) {
         if (debug) android.util.Log.i("SeniorNet", "END_" + why);
-        simNext = !incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED || why == Calls.End.NO_ANSWER);
+        boolean sim = !incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED);
         switch (why) {
             case REFUSED: last = incoming ? "" : dad() + " ไม่ได้รับสาย"; break;
             case BUSY: last = dad() + " กำลังคุยสายอื่น"; break;
-            case OFFLINE: last = "เครื่องของ" + dad() + "ไม่ได้ต่อเน็ต"; break;
+            case OFFLINE: case FAILED: last = incoming ? "สายหลุด" : "กำลังเปลี่ยนไปโทรผ่านซิม"; break;
             case NO_ANSWER: last = dad() + " ยังไม่รับสาย"; break;
-            case FAILED: last = "เชื่อมต่อผ่านเน็ตไม่ได้"; break;
             case MISSED: last = ""; LinkService.missed(this); break;
             default: last = "วางสายแล้ว";
         }
         p.edit().putLong("lastCall", System.currentTimeMillis()).putBoolean("lastIn", incoming).apply();
         LinkService.show(this);
         redraw();
+        if (!sim) return;
+        Trouble.local(this, "โทรหา" + dad() + "ผ่านเน็ตไม่ติด เปลี่ยนไปโทรผ่านซิมแล้ว", 1);
+        new android.os.Handler(getMainLooper()).postDelayed(this::sim, 800);
     }
 
+    /** By SIM. It must work without another touch. */
+    void sim() {
+        if (Calls.get() != null && Calls.get().state() != Calls.State.IDLE) return;
+        String n = number();
+        boolean ok = false;
+        if (!n.isEmpty()) try {
+            if (checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                getSystemService(android.telecom.TelecomManager.class).placeCall(android.net.Uri.fromParts("tel", n, null), null);
+            else startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", n, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            ok = true;
+        } catch (RuntimeException e) { /* told below */ }
+        if (debug) android.util.Log.i("SeniorNet", ok ? "SIM" : "NOSIM");
+        if (!ok) { last = n.isEmpty() ? "ยังไม่ได้ใส่เบอร์ของเครื่อง" + dad() : "โทรไม่ติด"; Trouble.local(this, "โทรหา" + dad() + "ไม่ติด ทั้งผ่านเน็ตและซิม", 1); redraw(); }
+    }
+
+    @Override public void note(int peer, JSONObject j) { Trouble.show(this, j.optString("text"), j.optLong("when", System.currentTimeMillis())); }
+
     @Override public void news(int peer, JSONObject j) {
-        p.edit().putInt("battery", j.optInt("battery", -1)).putBoolean("charging", j.optBoolean("charging")).putLong("seen", System.currentTimeMillis()).apply();
+        Trouble.back(this);
+        p.edit().putBoolean("main", j.optBoolean("main")).putInt("battery", j.optInt("battery", -1)).putBoolean("charging", j.optBoolean("charging")).putLong("seen", System.currentTimeMillis()).apply();
         redraw();
     }
 
-    @Override public void online(boolean on) { redraw(); }
+    @Override public void online(boolean on) { if (on) Trouble.send(this); redraw(); }
 }

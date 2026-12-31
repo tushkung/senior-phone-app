@@ -61,6 +61,10 @@ public class SeniorInCallService extends InCallService {
         Diary.add("call " + CallHub.id(c) + " ended cause " + code);
         CallHub.lastBusy = code == DisconnectCause.BUSY;
         CallHub.lastFailed = CallHub.lastBusy || code == DisconnectCause.ERROR || code == DisconnectCause.RESTRICTED;
+        if (code == DisconnectCause.ERROR && c.getDetails() != null && c.getDetails().getCallDirection() == Call.Details.DIRECTION_OUTGOING) {
+            Store.Person p = Store.get(this).byNumber(CallHub.number(c));
+            if (p != null) Trouble.tell(this, "คุณพ่อโทรหา " + p.name + " ผ่านซิมไม่ติด อาจไม่มีสัญญาณหรือเงินหมด", 0);
+        }
         if (c == speakerDone) speakerDone = null;
         if (c == muted) muted = null;
         if (CallHub.calls.size() == 1 && CallHub.calls.get(0).getState() == Call.STATE_HOLDING) CallHub.calls.get(0).unhold();
