@@ -94,6 +94,7 @@ final class NetLink implements Calls.Listener {
     }
 
     /** True when the internet call was started. False: use the SIM. */
+    @android.annotation.SuppressLint("MissingPermission") // MANAGE_OWN_CALLS is enough for calls of this app
     static boolean call(Context c, Store.Person p) {
         if (android.os.SystemClock.elapsedRealtime() < pending) return true; // a second tap while the first is on its way
         Calls k = Calls.get();
