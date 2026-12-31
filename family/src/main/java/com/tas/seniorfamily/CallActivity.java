@@ -96,7 +96,7 @@ public class CallActivity extends Activity {
             row.addView(round("รับสาย", R.drawable.ic_phone, 0xFF1C7A43, 104, 0, this::answer), new LinearLayout.LayoutParams(0, -2, 1));
         } else if (s != Calls.State.IDLE) {
             row.addView(round("วางสาย", R.drawable.ic_phone, Kit.RED, 96, 135, () -> Calls.get().end()), new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(round(speaker ? "ปิดลำโพง" : "ลำโพง", R.drawable.ic_speaker, speaker ? 0xFF1C7A43 : 0xFF33434F, 96, 0, () -> { speaker = !speaker; getSystemService(AudioManager.class).setSpeakerphoneOn(speaker); again(); }), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(round(speaker ? "ปิดลำโพง" : "ลำโพง", R.drawable.ic_speaker, speaker ? 0xFF1F5FBF : 0xFF33434F, 96, 0, () -> { speaker = !speaker; getSystemService(AudioManager.class).setSpeakerphoneOn(speaker); again(); }), new LinearLayout.LayoutParams(0, -2, 1));
         }
         r.addView(row, k.wide(0));
         k.show(r, Kit.NIGHT);
