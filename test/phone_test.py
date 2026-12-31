@@ -659,7 +659,7 @@ def net_setup():
     import sys; sys.path.insert(0, 'test'); import fake_ntfy; fake_ntfy.start()
     print(adb('install', '-r', '-g', 'family/build/outputs/apk/debug/family-debug.apk', ok=False))
     sh(f'dumpsys deviceidle whitelist +{PKG}; dumpsys deviceidle whitelist +{FAM}')
-    circle(); prefs(more=(1, 2, 3), hold=(1, 2, 3), link0=LINK, server=SERVER)
+    circle(); prefs(more=(1, 2, 3), hold=(1, 2, 3), link0=LINK, server=SERVER, alias0='ชื่อเล่น')
     with open('/tmp/family.xml', 'w') as f: f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="server">{SERVER}</string><string name="number">{N1}</string><boolean name="samePhone" value="true"/></map>\n')
     d = f'/data/data/{FAM}/shared_prefs'; adb('push', '/tmp/family.xml', '/data/local/tmp/family.xml')
     sh(f'mkdir -p {d}; cp /data/local/tmp/family.xml {d}/family.xml; chown -R $(stat -c %u:%g /data/data/{FAM}) {d}; chmod 660 {d}/family.xml; restorecon -R /data/data/{FAM}')
@@ -723,7 +723,7 @@ hang_all()
 def troubles():
     """What goes wrong on the elder's phone pops up on the main phone, and also when it falls silent."""
     sh(f'am start -n {FAM}/.MainActivity'); assert wait('ติดต่อได้ล่าสุด', 45)
-    assert until(lambda: 'ผ่านเน็ตไม่ติด' in sh('dumpsys notification --noredact'), 30), f'the failed call was not told {diary()}'
+    assert until(lambda: 'คุณพ่อโทรหา ชื่อเล่น ผ่านเน็ตไม่ติด' in sh('dumpsys notification --noredact'), 30), f'the failed call was not told {diary()}'
     sh('dumpsys battery unplug; dumpsys battery set level 15'); assert until(lambda: 'แบตเหลือ 15%' in sh('dumpsys notification --noredact'), 30), diary()
     sh('dumpsys battery reset'); time.sleep(1); shot('59-family-trouble')
 check('troubles of the elder phone reach the main phone', troubles)

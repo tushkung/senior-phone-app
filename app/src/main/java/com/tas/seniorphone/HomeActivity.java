@@ -258,8 +258,8 @@ public class HomeActivity extends Activity {
         Ui.buzz(this, 80);
         if (NetLink.call(this, p)) return;
         String why = Dialer.blocked(this);
-        if (why != null) { Voice.hint(why); toast(why); Trouble.tell(this, "คุณพ่อกดโทรหา " + p.name + " แต่โทรไม่ได้: " + why, 0); return; }
-        if (!Dialer.call(this, p.number)) { Voice.hint("โทรไม่ได้ ให้ผู้ดูแลตรวจเครื่อง"); toast("โทรไม่ได้ ให้ผู้ดูแลตรวจสิทธิ์"); Trouble.tell(this, "คุณพ่อกดโทรหา " + p.name + " แต่โทรไม่ได้ ต้องตรวจสิทธิ์ของแอป", 0); }
+        if (why != null) { Voice.hint(why); toast(why); Trouble.tell(this, "คุณพ่อกดโทรหา " + Store.get(this).called(p.i) + " แต่โทรไม่ได้: " + why, 0); return; }
+        if (!Dialer.call(this, p.number)) { Voice.hint("โทรไม่ได้ ให้ผู้ดูแลตรวจเครื่อง"); toast("โทรไม่ได้ ให้ผู้ดูแลตรวจสิทธิ์"); Trouble.tell(this, "คุณพ่อกดโทรหา " + Store.get(this).called(p.i) + " แต่โทรไม่ได้ ต้องตรวจสิทธิ์ของแอป", 0); }
     }
 
     private void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }

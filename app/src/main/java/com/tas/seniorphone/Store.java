@@ -49,6 +49,9 @@ final class Store {
         return x;
     }
 
+    /** What the family calls this person among themselves. The elder may know another name; that one stays on his pages and in the spoken words. */
+    String called(int i) { String s = p.getString("alias" + i, "").trim(); return s.isEmpty() ? person(i).name : s; }
+
     void savePerson(Person x) {
         SharedPreferences.Editor e = p.edit();
         put(e, x);

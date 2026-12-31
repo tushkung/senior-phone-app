@@ -80,6 +80,8 @@ final class Report {
     static String clean(Context c, String s) {
         for (int i = 0; i < Store.PEOPLE; i++) {
             String n = Store.get(c).person(i).name.trim();
+            String also = Store.get(c).called(i).trim();
+            if (also.length() > 1) s = s.replace(also, "[คนที่ " + (i + 1) + "]");
             if (n.length() > 1) s = s.replace(n, "[คนที่ " + (i + 1) + "]");
         }
         s = s.replaceAll("(?i)SP1[-A-Z2-9 ]{20,}", "[รหัสเชื่อม]");

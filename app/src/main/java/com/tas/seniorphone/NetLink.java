@@ -122,7 +122,7 @@ final class NetLink implements Calls.Listener {
     /** Telecom would not make the outgoing call: the SIM takes over. */
     static void refused(int peer, int asked) { Diary.add("net call refused by telecom"); if (asked == wish) sim(peer); }
 
-    private static int wish; // one SIM call at most for each press; a newer press makes older ones void
+    static int wish; // one SIM call at most for each press; a newer press makes older ones void
     private static void sim(int peer) { sim(peer, 0, ++wish); }
 
     private static void sim(int peer, int waited, int mine) {
@@ -133,7 +133,7 @@ final class NetLink implements Calls.Listener {
             if (CallHub.busy() || !p.callable()) return;
             String why = Dialer.blocked(app);
             Diary.add("net call goes on by sim" + (why == null ? "" : ": not possible"));
-            if (why != null || !Dialer.place(app, p.number)) { Voice.hint("โทรไม่ติด"); Trouble.tell(app, "คุณพ่อโทรหา " + p.name + " ไม่ติด ทั้งผ่านเน็ตและซิม", 0); }
+            if (why != null || !Dialer.place(app, p.number)) { Voice.hint("โทรไม่ติด"); Trouble.tell(app, "คุณพ่อโทรหา " + Store.get(app).called(p.i) + " ไม่ติด ทั้งผ่านเน็ตและซิม", 0); }
         }, 500);
     }
 
@@ -162,7 +162,7 @@ final class NetLink implements Calls.Listener {
         line = null;
         LinkService.show(app);
         if (l != null) l.over(why);
-        if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED)) Trouble.tell(app, "คุณพ่อโทรหา " + Store.get(app).person(peer).name + " ผ่านเน็ตไม่ติด กำลังโทรผ่านซิมแทน", 1);
+        if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED)) Trouble.tell(app, "คุณพ่อโทรหา " + Store.get(app).called(peer) + " ผ่านเน็ตไม่ติด กำลังโทรผ่านซิมแทน", 1);
         if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.NO_ANSWER || why == Calls.End.FAILED)) sim(peer);
     }
 
@@ -171,6 +171,6 @@ final class NetLink implements Calls.Listener {
     /** Another family phone has a problem: passed on to the one who looks after all of them. */
     @Override public void note(int peer, JSONObject j) {
         String t = j.optString("text");
-        if (peer != Trouble.to(app) && !t.isEmpty()) Trouble.tell(app, "เครื่อง" + Store.get(app).person(peer).name + ": " + t.substring(0, Math.min(200, t.length())), 1);
+        if (peer != Trouble.to(app) && !t.isEmpty()) Trouble.tell(app, "เครื่อง" + Store.get(app).called(peer) + ": " + t.substring(0, Math.min(200, t.length())), 1);
     }
 }

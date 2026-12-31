@@ -20,6 +20,7 @@ public class NetConnectionService extends ConnectionService {
     @Override public Connection onCreateOutgoingConnection(PhoneAccountHandle a, ConnectionRequest r) {
         int i = peer(r);
         if (i < 0) { Store.Person p = Store.get(this).byNumber(r.getAddress() == null ? "" : r.getAddress().getSchemeSpecificPart()); if (p != null) i = p.i; }
+        if (peer(r) >= 0 && r.getExtras().getInt("wish") != NetLink.wish) return Connection.createFailedConnection(new DisconnectCause(DisconnectCause.OTHER)); // a newer press took its place
         Calls k = Calls.get();
         String id = k == null || i < 0 ? null : k.call(i);
         if (id == null) { // meanwhile he calls us, for example; then that call rings and nothing else is dialled

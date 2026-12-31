@@ -6,8 +6,8 @@ android {
         applicationId 'com.tas.seniorphone'
         minSdk 29
         targetSdk 33
-        versionCode 8
-        versionName '0.5.0'
+        versionCode 9
+        versionName '0.5.1'
     }
     buildTypes {
         debug { manifestPlaceholders = [cleartext: 'true'] }
