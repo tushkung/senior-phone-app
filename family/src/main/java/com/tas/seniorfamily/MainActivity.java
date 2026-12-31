@@ -205,7 +205,7 @@ public class MainActivity extends Activity {
         r.addView(k.button("เลือกรูป", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, () -> { keep(); pick(App.DAD); }), k.wide(8));
         second(r);
         r.addView(k.button("เสร็จแล้ว", 0, Kit.GREEN, Kit.WHITE, 0, 20, false, () -> { keep(); setup = false; page(); }), k.wide(18));
-        r.addView(k.button("ยกเลิกการเชื่อม", 0, Kit.WHITE, 0xFFB91C1C, 0xFFB91C1C, 16, false, () -> new AlertDialog.Builder(this).setTitle("ยกเลิกการเชื่อม?")
+        r.addView(k.button("ยกเลิกการเชื่อมกับเครื่อง" + app.dad(), 0, Kit.WHITE, 0xFFB91C1C, 0xFFB91C1C, 16, false, () -> new AlertDialog.Builder(this).setTitle("ยกเลิกการเชื่อมกับเครื่อง" + app.dad() + "?")
             .setMessage("จะโทรผ่านเน็ตไม่ได้ จนกว่าจะวางรหัสใหม่").setNegativeButton("ไม่", null).setPositiveButton("ยกเลิกการเชื่อม", (d, w) -> { app.p.edit().remove("link").remove("seen").commit(); app.refresh(); page(); }).show()), k.wide(30));
         ScrollView v = new ScrollView(this);
         v.addView(r);
