@@ -47,6 +47,7 @@ class PersonButton extends LinearLayout {
                 if (started != 0 && (e.getX() < 0 || e.getY() < 0 || e.getX() > getWidth() || e.getY() > getHeight())) stop(true);
                 return true;
             case MotionEvent.ACTION_UP: stop(true); return true;
+            case MotionEvent.ACTION_POINTER_DOWN: // a second finger is a grip, not a press
             case MotionEvent.ACTION_CANCEL: stop(false); return true;
             default: return true;
         }
