@@ -92,7 +92,7 @@ def check(name, f):
 
 
 def prefs(more=(), hold=(1,), **extra):
-    p = {'light': False, 'autoSpeaker': True, 'speakCaller': True, 'speakBattery': False, 'real1669': False}
+    p = {'light': False, 'autoSpeaker': True, 'speakCaller': True, 'speakBattery': False, 'real1669': False, 'stayOn': False}
     rows = ''
     for i, (n, num) in enumerate([('หนึ่ง', N1), ('สอง', N2), ('สาม', N3), ('สี่', N4)]):
         rows += f'<string name="name{i}">{n}</string><string name="num{i}">{num}</string><boolean name="hold{i}" value="{str(i in hold).lower()}"/><boolean name="on{i}" value="true"/><boolean name="more{i}" value="{str(i in more).lower()}"/>'
@@ -461,14 +461,14 @@ def lit_on_charger():
         m = re.search(r'sbrt=([\d.]+)', sh(f'dumpsys window windows | grep -A14 "Window{{.*HomeActivity"')); return float(m[1]) if m else None
     sh('svc power stayon false; settings put system screen_off_timeout 8000')
     try:
-        plug(True); prefs(); home(); time.sleep(20); assert awake(), 'the screen went off on the charger'
+        plug(True); prefs(stayOn=True); home(); time.sleep(20); assert awake(), 'the screen went off on the charger'
         plug(False); assert until(lambda: not awake(), 25), 'the screen stays on without the charger'
         plug(True); prefs(stayOn=False); home(); assert until(lambda: not awake(), 25), 'the switch has no effect'
-        prefs(pretendNight=True); home(); assert sbrt() is None, sbrt()
+        prefs(stayOn=True, pretendNight=True); home(); assert sbrt() is None, sbrt()
         assert until(lambda: (sbrt() or 1) < 0.1, 40), f'not dimmed at night: {sbrt()}'; assert awake()
         tap('โทรหา หนึ่ง'); time.sleep(3); assert not calls(), 'the first tap on a dimmed page called'; assert sbrt() is None, 'still dim'
         tap('โทรหา หนึ่ง'); assert until(calls), 'the second tap did not call'; tap('วางสาย'); assert until(lambda: not calls()), calls()
-        prefs(more=(1, 2, 3), pretendNight=True); home(); tap('ดูคนอื่น'); assert wait('โทรหา สาม', 5); t0 = time.time()
+        prefs(more=(1, 2, 3), stayOn=True, pretendNight=True); home(); tap('ดูคนอื่น'); assert wait('โทรหา สาม', 5); t0 = time.time()
         while time.time() - t0 < 50: time.sleep(1)
         assert sbrt(), 'second page not dimmed'; tap('โทรหา สาม'); time.sleep(20); assert not calls(), 'a waking tap called'
         assert find('โทรหา สาม') and not find('โทรหา หนึ่ง'), 'the page turned under the finger after a waking tap'
