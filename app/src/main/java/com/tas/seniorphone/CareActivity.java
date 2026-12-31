@@ -437,7 +437,7 @@ public class CareActivity extends Activity {
         check("เปิดลำโพงเองทุกสาย", s.autoSpeaker(), v -> s.p.edit().putBoolean("autoSpeaker", v).apply());
         check("พูดชื่อคนโทรเข้า", s.speakCaller(), v -> s.p.edit().putBoolean("speakCaller", v).apply());
         check("เตือนแบตเตอรี่ด้วยเสียง", s.speakBattery(), v -> s.p.edit().putBoolean("speakBattery", v).apply());
-        check("เบอร์ไม่รู้จัก ไม่ให้ดัง แล้วแจ้งผู้ดูแลแทน", s.onlyKnown(), v -> { s.p.edit().putBoolean("onlyKnown", v).apply(); });
+        check("เบอร์ไม่รู้จัก ไม่ให้ดัง แล้วแจ้งผู้ดูแลแทน (ตอนเน็ตหลุดจะดังตามปกติ)", s.onlyKnown(), v -> { s.p.edit().putBoolean("onlyKnown", v).apply(); });
         if (s.onlyKnown() && Trouble.to(this) < 0) text("ยังไม่ได้เชื่อมกับเครื่องผู้ดูแล จึงยังดังทุกเบอร์", 15, false);
         text("เบอร์อื่นที่ให้ดังได้ เช่น โรงพยาบาล ใส่บรรทัดละ 1 เบอร์: ชื่อ แล้วตามด้วยเบอร์", 15, false);
         EditText other = field("โรงพยาบาล 045000000", s.p.getString("okNumbers", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);

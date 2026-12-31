@@ -99,10 +99,10 @@ final class Store {
     /** After a call for help the ambulance calls back from numbers nobody knows: everything rings for six hours. */
     void helpCalled() { p.edit().putLong("openFrom", System.currentTimeMillis()).commit(); }
 
-    /** Must this call stay silent? Only when somebody is linked who will be told about it. */
+    /** Must this call stay silent? Only when somebody is linked and can be told right now; without internet everything rings. */
     boolean stranger(String n) {
         long since = System.currentTimeMillis() - p.getLong("openFrom", 0);
-        return onlyKnown() && !known(n) && Math.abs(since) > 6 * 3_600_000L && Trouble.to(c) >= 0;
+        return onlyKnown() && !known(n) && Math.abs(since) > 6 * 3_600_000L && Trouble.to(c) >= 0 && com.tas.seniornet.Calls.get() != null && com.tas.seniornet.Calls.get().online();
     }
 
     boolean lightTheme() { return p.getBoolean("light", false); }

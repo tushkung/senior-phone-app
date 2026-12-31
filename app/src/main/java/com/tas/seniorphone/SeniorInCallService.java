@@ -44,7 +44,8 @@ public class SeniorInCallService extends InCallService {
     /** A number nobody knows does not ring and shows nothing; the one who looks after the phones is told who it was. */
     private boolean silenced(Call c) {
         Call.Details d = c.getDetails();
-        if (c.getState() != Call.STATE_RINGING || d == null || d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED) || d.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE)) return false;
+        if (c.getState() != Call.STATE_RINGING || d == null || d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED) || d.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE)
+            || d.hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL)) return false;
         String n = CallHub.number(c);
         if (!Store.get(this).stranger(n)) return false;
         Diary.add("unknown caller silenced");
