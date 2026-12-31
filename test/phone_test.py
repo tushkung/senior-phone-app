@@ -512,14 +512,17 @@ def pref(k):
 
 
 def pictures():
-    prefs(more=(1, 2, 3), hold=(1, 2, 3)); circle(); home()
+    m = (int(sh('date +%H')) * 60 + 1380) % 1440  # an hour ago or more: no alarm rings during this test
+    prefs(more=(1, 2, 3), hold=(1, 2, 3), **{f'medOn{i}': True for i in range(8)}, **{f'medAt{i}': m for i in range(8)}); circle(); home()
     for i in range(8):
-        sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i {i} --ez test true')
-        t = 'จบการทดสอบ'
+        sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i {i}')
+        t = 'หยอดแล้ว' if i == 7 else 'กินแล้ว'
         assert wait(t, 10, True), i; b = find(t, True); q = find('ไม่แน่ใจ โทรหา หนึ่ง', True); assert q and q[3] <= 1600, q
         shot(f'40-medicine-{i}'); time.sleep(1); tap(t); assert wait('โทรหา หนึ่ง', 8), 'page did not close'
-    assert pref('medLog') is None, 'a trial run was noted as a dose'
-check('eight medicine pictures, trial runs leave no trace', pictures)
+    log = pref('medLog'); sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i 1 --ez test true')
+    assert wait('จบการทดสอบ', 10, True); shot('41-medicine-trial'); time.sleep(1); tap('จบการทดสอบ'); time.sleep(2)
+    assert log.count('|1') >= 8 and pref('medLog') == log, 'a trial run was noted as a dose'
+check('eight medicine pictures, a trial leaves no trace', pictures)
 
 
 def medicine():
@@ -535,6 +538,22 @@ def medicine():
     sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i 1'); time.sleep(6)
     assert not find('กินแล้ว'), 'asked again for a dose that was confirmed today'
 check('unanswered medicine repeats safely, a confirmed dose never returns', medicine)
+
+
+def medicine_moved():
+    """The words "take it" were used, then the time of day was moved to later today: it may only ask."""
+    t = datetime.fromisoformat(sh("date '+%Y-%m-%dT%H:%M:00'")) + timedelta(minutes=2)
+    prefs(medOn1=True, medAt1=t.hour * 60 + t.minute, pretendVoice=1); home(); adb('logcat', '-c', '-b', 'main')
+    assert until(lambda: 'first' in trace(), 160), 'did not start'
+    sh(f'am force-stop {PKG}'); f = f'/data/data/{PKG}/shared_prefs/senior.xml'
+    t = datetime.fromisoformat(sh("date '+%Y-%m-%dT%H:%M:00'")) + timedelta(minutes=2); m = t.hour * 60 + t.minute
+    sh(f"sed -i -E 's/(name=.medAt1. value=.)[0-9]+/\\1{m}/; s/(name=.medDay1. value=.)[0-9]+/\\10/; s/(name=.medState1. value=.)[0-9]+/\\13/; s/(name=.medTry1. value=.)[0-9]+/\\10/' {f}")
+    assert pref('medAt1') == str(m) and pref('medDay1') == '0' and pref('medTry1') == '0', sh(f'cat {f}')
+    adb('logcat', '-c', '-b', 'main'); home()
+    assert wait('กินแล้ว', 160, True), 'the moved time did not ring'
+    time.sleep(3); assert trace() and 'first' not in trace(), trace(); tap('กินแล้ว')
+check('a moved medicine time never says take it twice', medicine_moved)
+hang_all()
 
 
 def medicine_crash():

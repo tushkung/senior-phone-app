@@ -35,8 +35,8 @@ public class CareActivity extends Activity {
     private int part = MENU, item = -1; // the page that is open; item: one person or one medicine time
     private Store s;
     private LinearLayout list;
-    private boolean open, away, working, front;
-    private long awaySince;
+    private boolean open, away, working;
+    private long stopped;
     private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override protected void onCreate(Bundle b) {
@@ -47,26 +47,21 @@ public class CareActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
-        if (!away && !isChangingConfigurations()) finish();
+        stopped = android.os.SystemClock.elapsedRealtime();
+        if (!away && !ReminderActivity.trial() && !isChangingConfigurations()) finish();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        front = true;
-        if (away && android.os.SystemClock.elapsedRealtime() - awaySince > 600_000) { finish(); return; } // left open: PIN again
+        if (stopped > 0 && android.os.SystemClock.elapsedRealtime() - stopped > (away ? 600_000 : 120_000)) { finish(); return; } // left open: PIN again
+        stopped = 0;
         if (away && open) { away = false; Voice.check(); Reminders.scheduleAll(this); page(); }
     }
 
-    @Override protected void onPause() { super.onPause(); front = false; }
-
-    /** The next page that covers this one was opened from here, so coming back needs no PIN. */
-    private void leaving() { away = true; awaySince = android.os.SystemClock.elapsedRealtime(); }
-
     private void tryMedicine(int i) {
-        if (CallHub.busy()) { toast("วางสายก่อน แล้วลองใหม่"); return; }
-        leaving();
+        if (CallHub.busy() || ReminderService.active()) { toast("มีสายหรือการเตือนจริงอยู่ ลองใหม่ภายหลัง"); return; }
+        if (!Voice.ready()) toast("ยังไม่มีเสียงไทย การทดสอบนี้จึงไม่มีเสียง");
         Reminders.tryNow(this, i);
-        list.postDelayed(() -> { if (front) away = false; }, 4000); // the trial page did not open
     }
 
     // ---- small view helpers ----
@@ -137,7 +132,7 @@ public class CareActivity extends Activity {
     }
 
     private void leave(Intent i, int code) {
-        leaving();
+        away = true;
         try { startActivityForResult(i, code); }
         catch (RuntimeException e) { away = false; toast("เครื่องนี้เปิดหน้านี้ไม่ได้"); }
     }

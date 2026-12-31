@@ -24,6 +24,9 @@ public class ReminderActivity extends Activity {
     @Override protected void onResume() { super.onResume(); front = true; }
     @Override protected void onPause() { super.onPause(); front = false; }
 
+    /** A trial, started from the settings, is what the page shows. */
+    static boolean trial() { return me != null && me.getIntent().getBooleanExtra("test", false) && !me.isFinishing(); }
+
     static void close() { if (me != null) me.finish(); }
 
     @Override protected void onCreate(Bundle b) { super.onCreate(b); me = this; if (stale(getIntent())) finish(); else show(getIntent()); }
@@ -73,7 +76,8 @@ public class ReminderActivity extends Activity {
             r.addView(v, u.lp(-1, 0, 1, 8));
         }
 
-        LinearLayout ok = u.picture(test ? "จบการทดสอบ" : drops ? "หยอดแล้ว" : "กินแล้ว", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_tick, 96);
+        if (test) for (int k = 1; k < r.getChildCount(); k++) r.getChildAt(k).setAlpha(.3f); // faded, so it is no request
+        LinearLayout ok = test ? u.picture("จบการทดสอบ", u.card, u.ink, R.drawable.ic_cross, 80) : u.picture(drops ? "หยอดแล้ว" : "กินแล้ว", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_tick, 96);
         ok.setOnClickListener(v -> {
             if (SystemClock.elapsedRealtime() - since < 1200) return; // a finger that was already on its way
             Ui.buzz(this, 120);

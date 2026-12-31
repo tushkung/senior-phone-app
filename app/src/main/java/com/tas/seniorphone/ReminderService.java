@@ -75,7 +75,7 @@ public class ReminderService extends Service {
         lastStart = id;
         int i = in == null ? -1 : in.getIntExtra("i", -1);
         boolean test = i >= 0 && in.getBooleanExtra("test", false), call = CallHub.busy();
-        boolean wanted = i >= 0 && (test || Reminders.on(this, i) && (in.getBooleanExtra("later", false) ? Reminders.unanswered(this, i) : Reminders.open(this, i, in.getLongExtra("at", System.currentTimeMillis()))));
+        boolean wanted = i >= 0 && (test || Reminders.on(this, i) && (in.getBooleanExtra("later", false) ? Reminders.unanswered(this, i) : Reminders.open(this, i, in.getLongExtra("at", 0))));
         if (which < 0) foreground(Math.max(i, 0), false); // required after startForegroundService; next() opens the page with its own round
         if (i >= 0 && !test) Reminders.schedule(this, i);
         int job = test ? i + TEST : i;
@@ -133,6 +133,7 @@ public class ReminderService extends Service {
     }
 
     private void sound() {
+        h.removeCallbacks(play);
         release();
         int i = which % TEST;
         boolean test = which >= TEST, recorded = !test && !told && !badFile && Store.get(this).voiceFile(i).exists();
@@ -145,6 +146,7 @@ public class ReminderService extends Service {
             return;
         }
         if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(i)))) return;
+        if (test) { h.postDelayed(play, 5_000); return; } // no voice to say that it is a trial: stay silent
         Uri tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         if (tone == null || !start(tone)) h.postDelayed(play, 15_000);
     }
@@ -157,14 +159,16 @@ public class ReminderService extends Service {
             mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             mp.setDataSource(this, u);
             mp.setOnPreparedListener(x -> { if (x != mp) return; if (recordedNow) told = true; x.start(); });
-            mp.setOnCompletionListener(x -> { if (x == mp) h.postDelayed(play, 10_000); });
+            mp.setOnCompletionListener(x -> { if (x == mp) { h.removeCallbacks(play); h.postDelayed(play, 10_000); } });
             mp.setOnErrorListener((x, w, e) -> {
                 if (x != mp) return true;
+                h.removeCallbacks(play);
                 if (!badFile && recordedNow) { badFile = true; sound(); } // broken recording: Thai voice or tone now
                 else { release(); h.postDelayed(play, 5_000); }
                 return true;
             });
             mp.prepareAsync();
+            h.postDelayed(play, 60_000); // a player that hangs, or a very long file, must not hold up the next medicine
             return true;
         } catch (IOException | RuntimeException e) { release(); return false; }
     }

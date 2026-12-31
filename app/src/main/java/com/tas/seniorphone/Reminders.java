@@ -54,21 +54,34 @@ final class Reminders {
     /** The state and its line in the history are one write. False when the phone could not store it. */
     private static boolean put(Context c, int i, int day, int state, int tries) {
         SharedPreferences.Editor e = p(c).edit().putInt("medDay" + i, day).putInt("medState" + i, state).putInt("medTry" + i, tries);
-        if (state == DONE || state == UNSURE) e.putString("medLog", logged(c, i, day, state));
-        return e.commit();
+        if (day != 0 && state != SKIPPED && (state != WAITING || tries > 0)) e.putString("medLog", logged(c, i, day, state));
+        boolean ok = e.commit();
+        unsaved = !ok;
+        return ok;
+    }
+    private static boolean unsaved; // the last write failed: what is in memory is not on the disk
+
+    /** What is known about one dose, also after its time or the date was changed. -1: it was never asked. */
+    private static int known(Context c, int i, int day) {
+        for (String l : p(c).getString("medLog", "").split("\n")) if (l.startsWith(day + "|" + i + "|")) return l.charAt(l.length() - 1) - '0';
+        return -1;
     }
 
     /** A dose that nobody answered must not disappear when the next one starts. */
     private static void settle(Context c, int i) { if (day(c, i) != 0 && state(c, i) == WAITING) put(c, i, day(c, i), UNSURE, tries(c, i)); }
 
-    /** The daily alarm. True when this dose has to be asked now. at: when it was meant to ring. */
+    /** The daily alarm. True when this dose has to be asked now. at: when it was meant to ring; 0 only in the phone tests. */
     static boolean open(Context c, int i, long at) {
-        if (!on(c, i)) return false;
-        int d = dayOf(at), had = day(c, i);
+        if (!on(c, i) || at == 0 && !App.debug) return false;
+        if (at == 0) at = System.currentTimeMillis();
+        else if (at <= p(c).getLong("medSince" + i, 0) || !clock(minute(c, i)).equals(new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(at)))) return false; // sent before the time was changed
+        int d = dayOf(at), had = day(c, i), known = known(c, i, d);
         if (had == d) return state(c, i) == WAITING && tries(c, i) == 0; // answered, given up, or already being asked
         settle(c, i);
+        if (known == DONE) { put(c, i, d, DONE, TRIES); return false; }
         if (System.currentTimeMillis() - at > LATE) { put(c, i, d, UNSURE, 0); return false; } // hours late: the family decides
-        put(c, i, d, WAITING, had > d ? 1 : 0); // the clock was set back: only ask, do not tell to take it
+        p(c).edit().putLong("medDue" + i, at).commit();
+        put(c, i, d, WAITING, had > d || known >= 0 ? 1 : 0); // told before, or the clock was set back: only ask, do not tell to take it
         return true;
     }
 
@@ -78,7 +91,9 @@ final class Reminders {
     /** Stored before a sound is made, so a crash or a call can not make the phone say "take it" twice. 0: asked often enough. */
     static int begin(Context c, int i) {
         int n = tries(c, i) + 1;
-        if (n > TRIES) { put(c, i, day(c, i), UNSURE, TRIES); return 0; }
+        if (n > TRIES || n == 1 && System.currentTimeMillis() - p(c).getLong("medDue" + i, 0) > LATE) {
+            // asked often enough, or a long call made it too late to say "take it"
+            put(c, i, day(c, i), UNSURE, TRIES); cancelLater(c, i); return 0; }
         return put(c, i, day(c, i), WAITING, n) ? n : 2; // not stored: use the safe words
     }
 
@@ -93,7 +108,7 @@ final class Reminders {
     /** The tick, for the dose that the page showed. 1: stored, 0: that dose is not open any more, -1: could not be stored. */
     static int confirm(Context c, int i, int day) {
         if (day(c, i) != day || state(c, i) == SKIPPED) return 0;
-        if (state(c, i) == DONE) return 1;
+        if (state(c, i) == DONE && !unsaved) return 1;
         if (!put(c, i, day, DONE, tries(c, i))) return -1;
         cancelLater(c, i);
         return 1;
@@ -116,7 +131,7 @@ final class Reminders {
             int d = Integer.parseInt(x[0]), s = Integer.parseInt(x[3]);
             long at = Long.parseLong(x[2]);
             String when = new java.text.SimpleDateFormat(dayOf(at) == d ? "HH:mm" : "d/M HH:mm", Locale.US).format(new java.util.Date(at));
-            out.add(String.format(Locale.US, "%d/%d  ", d % 100, d / 100 % 100) + NAME[Integer.parseInt(x[1])] + (s == DONE ? "  กดว่าแล้ว " + when : "  ยังไม่ยืนยัน"));
+            out.add(String.format(Locale.US, "%d/%d  ", d % 100, d / 100 % 100) + NAME[Integer.parseInt(x[1])] + (s == DONE ? "  กดว่าแล้ว " + when : s == WAITING ? "  กำลังเตือน" : "  ยังไม่ยืนยัน"));
         }
         return out;
     }
