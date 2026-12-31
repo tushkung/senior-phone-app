@@ -589,8 +589,29 @@ def settings():
     adb('logcat', '-c', '-b', 'main'); tap('ลองเตือนตอนนี้'); assert wait('จบการทดสอบ', 10, True); time.sleep(1)
     assert not find('กินแล้ว'), 'a trial looks like a real reminder'
     tap('จบการทดสอบ'); assert wait('ลองเตือนตอนนี้', 10), 'did not come back to settings'
-    sh('input keyevent BACK'); assert wait('หลังอาหารเช้า', 6); sh('input keyevent BACK'); assert wait('ตั้งค่าเครื่อง', 6)
+    sh('input keyevent BACK'); assert wait('หลังอาหารเช้า', 6); shot('34-settings-medicines'); sh('input keyevent BACK'); assert wait('ตั้งค่าเครื่อง', 6)
 check('six settings groups, back goes one step', settings)
+
+
+def report():
+    """Goes on from the settings page. The report must help without giving away who is in the family."""
+    if not find('รายงานปัญหา', True): sh('input swipe 360 1300 360 500 400')
+    tap('รายงานปัญหา'); tap('สายเข้าไม่ขึ้น'); shot('35-report')
+    for _ in range(6):
+        if find('คัดลอกรายงาน', True): break
+        sh('input swipe 360 1200 360 700 400')
+    b = next([int(v) for v in re.findall(r'\d+', n.get('bounds'))] for n in nodes() if n.get('class') == 'android.widget.EditText')
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text call%s{STRANGER}%snow')
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
+    for _ in range(6):
+        if find('คัดลอกรายงาน', True): break
+        sh('input swipe 360 1200 360 700 400')
+    tap('คัดลอกรายงาน'); time.sleep(4); sh('input swipe 360 1200 360 500 400'); time.sleep(1); shot('36-report-text')
+    t = max((n.get('text', '') for n in nodes()), key=len)
+    for k in ('[อาการ]', '- สายเข้าไม่ขึ้น', 'call [เบอร์] now', '[เครื่อง]', 'person 1: on true', '[บันทึกเหตุการณ์ล่าสุด]', 'app start', 'med 1'): assert k in t, f'missing {k}: {t[:3000]}'
+    for k in (N1, N2, N3, N4, STRANGER, 'หนึ่ง', 'สอง', 'สาม', 'สี่', '135790', 'อ่านไม่ได้'): assert k not in t, f'gives away {k}'
+    with open(f'{OUT}/report.txt', 'w') as f: f.write(t)
+check('the problem report helps and gives nobody away', report)
 
 
 check('no crash before the restart', lambda: not crashed())

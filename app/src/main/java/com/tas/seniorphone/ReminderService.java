@@ -83,6 +83,7 @@ public class ReminderService extends Service {
         int job = test ? i + TEST : i;
         if (wanted && !test) Reminders.later(this, i); // also the safety net if this process ends before the answer
         if (wanted && !call && which != job && !waiting.contains(job)) waiting.add(job);
+        if (i >= 0 && !wanted) Diary.add("med " + i + " alarm not needed");
         if (which < 0) next();
         return START_NOT_STICKY;
     }
@@ -120,6 +121,7 @@ public class ReminderService extends Service {
         left = asking ? 2 : 1; // "take it" is said once, a question twice
         badFile = false;
         round++;
+        Diary.add((i >= TEST ? "trial of med " : asking ? "asks about med " : "tells med ") + i % TEST + (Voice.ready() ? "" : " without voice"));
         foreground(i, false);
         try { startActivity(page(i)); } catch (RuntimeException e) { /* the pop-up below opens it */ }
         popped = false;

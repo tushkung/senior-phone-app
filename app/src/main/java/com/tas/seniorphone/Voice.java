@@ -87,6 +87,7 @@ final class Voice {
         Runnable next = after;
         stop();
         failedAt = SystemClock.elapsedRealtime();
+        Diary.add("thai voice failed");
         if (next != null) next.run();
         else if (ReminderService.active()) ReminderService.voiceFailed();
         else if (!CallHub.busy()) chime();

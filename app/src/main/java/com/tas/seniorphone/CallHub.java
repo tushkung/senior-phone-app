@@ -43,15 +43,15 @@ final class CallHub {
 
     /** Commands act on the call that was on the button, and only while it still exists. */
     static void answer(Call c) {
-        if (calls.contains(c) && c.getState() == Call.STATE_RINGING) c.answer(VideoProfile.STATE_AUDIO_ONLY);
+        if (calls.contains(c) && c.getState() == Call.STATE_RINGING) { Diary.add("pressed answer"); c.answer(VideoProfile.STATE_AUDIO_ONLY); }
     }
 
     static void reject(Call c) {
-        if (calls.contains(c) && c.getState() == Call.STATE_RINGING) c.reject(false, null);
+        if (calls.contains(c) && c.getState() == Call.STATE_RINGING) { Diary.add("pressed refuse"); c.reject(false, null); }
     }
 
     static void end(Call c) {
-        if (calls.contains(c) && c.getState() != Call.STATE_RINGING && c.getState() != Call.STATE_DISCONNECTED) c.disconnect();
+        if (calls.contains(c) && c.getState() != Call.STATE_RINGING && c.getState() != Call.STATE_DISCONNECTED) { Diary.add("pressed hang up"); c.disconnect(); }
     }
 
     static void resume(Call c) {

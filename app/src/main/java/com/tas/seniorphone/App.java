@@ -20,6 +20,8 @@ public class App extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        Diary.open(this);
+        Diary.add("app start");
         debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         NotificationManager nm = getSystemService(NotificationManager.class);
         NotificationChannel in = new NotificationChannel("incoming", "สายเข้า", NotificationManager.IMPORTANCE_HIGH);
@@ -61,6 +63,7 @@ public class App extends Application {
         int step = battery <= 5 ? 5 : battery <= 10 ? 10 : battery <= 20 ? 20 : 101;
         if (step >= warned) return;
         warned = step;
+        Diary.add("battery low " + battery + "%");
         if (step == 5 || day()) say(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : "แบตใกล้หมด ช่วยเสียบสายชาร์จด้วย");
     }
 
@@ -69,6 +72,7 @@ public class App extends Application {
         if (charging) warned = 101; // only once settled, so a loose plug does not repeat the low warning
         if (charging == toldPlug) return;
         toldPlug = charging;
+        Diary.add((charging ? "plugged in " : "unplugged ") + battery + "%");
         if (charging) say("เสียบชาร์จแบตแล้ว"); else if (day()) say("ถอดสายชาร์จแล้ว");
     }
 

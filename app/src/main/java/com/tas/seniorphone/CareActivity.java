@@ -31,7 +31,10 @@ import java.util.function.Consumer;
 /** Everything the caregiver sets. PIN first; leaving the page locks it again. */
 public class CareActivity extends Activity {
     private static final int PHOTO = 100, VOICE = 200, ROLE = 300, SETUP = 400, PILLS = 500;
-    private static final int MENU = 0, READY = 1, FAMILY = 2, MEDS = 3, SCREEN = 4, SOUND = 5, SAFETY = 6, HISTORY = 99;
+    private static final int MENU = 0, READY = 1, FAMILY = 2, MEDS = 3, SCREEN = 4, SOUND = 5, SAFETY = 6, REPORT = 7, HISTORY = 99;
+    /** One colour per group, on its bar and icon only. Orange and red are kept for things that need attention. */
+    private static final int[] HUE = {0xFF475569, 0xFF475569, 0xFF1D4ED8, 0xFF7C3AED, 0xFF0E7490, 0xFF4338CA, 0xFF86198F, 0xFF475569};
+    private static final int[] ICON = {0, R.drawable.ic_tick, R.drawable.ic_people, R.drawable.ic_pill, R.drawable.ic_press, R.drawable.ic_speaker, R.drawable.ic_ambulance, R.drawable.ic_report};
     private int part = MENU, item = -1; // the page that is open; item: one person or one medicine time
     private Store s;
     private LinearLayout list;
@@ -90,15 +93,44 @@ public class CareActivity extends Activity {
         return x;
     }
 
-    private Button button(String t, Runnable r) {
+    /** A second choice: white with an outline. */
+    private Button button(String t, Runnable r) { return button(t, 0xFFFFFFFF, 0xFF1F2933, r); }
+    /** The main step of a page. */
+    private Button strong(String t, Runnable r) { return button(t, 0xFF1D4ED8, 0xFFFFFFFF, r); }
+    /** Changes something that matters, or deletes. */
+    private Button careful(String t, Runnable r) { return button(t, 0xFFFFFFFF, 0xFFB91C1C, r); }
+
+    private Button button(String t, int fill, int ink, Runnable r) {
         Button x = new Button(this);
         x.setText(t);
         x.setAllCaps(false);
         x.setTextSize(17);
+        x.setTextColor(ink);
+        x.setStateListAnimator(null);
+        x.setPadding(dp(14), dp(8), dp(14), dp(8));
+        x.setBackground(plate(fill, fill == 0xFFFFFFFF ? ink == 0xFF1F2933 ? 0xFF94A3B8 : ink : 0));
         x.setMinHeight(dp(52));
         x.setOnClickListener(v -> r.run());
-        list.addView(x);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(10);
+        list.addView(x, p);
         return x;
+    }
+
+    private android.graphics.drawable.Drawable plate(int fill, int edge) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(12));
+        if (edge != 0) g.setStroke(dp(2), edge);
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000), g, null);
+    }
+
+    private ImageView icon(int id, int tint) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(id);
+        if (tint != 0) v.setColorFilter(tint);
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return v;
     }
 
     private EditText field(String hint, String value, int type) {
@@ -145,7 +177,7 @@ public class CareActivity extends Activity {
         text(fresh ? "ตัวเลขอย่างน้อย 6 หลัก จดเก็บไว้ ถ้าลืมต้องล้างข้อมูลแอปแล้วตั้งใหม่" : "ใส่รหัสเพื่อเข้าตั้งค่า", 16, false);
         int type = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD;
         EditText a = field("รหัส", "", type), again = fresh ? field("ใส่รหัสอีกครั้ง", "", type) : null;
-        button("ตกลง", () -> {
+        strong("ตกลง", () -> {
             String p = a.getText().toString();
             if (again != null) {
                 if (!p.matches("\\d{6,12}")) { toast("ต้องเป็นตัวเลข 6 ถึง 12 หลัก"); return; }
@@ -189,56 +221,91 @@ public class CareActivity extends Activity {
             case SCREEN: screen(); break;
             case SOUND: sound(); break;
             case SAFETY: safety(); break;
+            case REPORT: report(); break;
             default: menu();
         }
     }
 
     private void head(String title) {
-        button("‹  กลับ", this::onBackPressed);
-        text(title, 26, true);
+        Button back = button("‹  กลับ", this::onBackPressed);
+        back.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(48)));
+        title(title, ICON[part], HUE[part], 24);
     }
 
-    /** One line of a menu: a name, and below it what is set now. */
-    private void line(String title, String now, boolean attention, Runnable r) {
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.VERTICAL);
+    /** A heading with its picture. */
+    private void title(String t, int icon, int tint, int size) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(18), 0, dp(4));
+        LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(dp(size + 6), dp(size + 6));
+        q.rightMargin = dp(12);
+        r.addView(icon(icon, tint), q);
+        text(t, size, true);
+        TextView x = (TextView) list.getChildAt(list.getChildCount() - 1);
+        list.removeView(x);
+        x.setPadding(0, 0, 0, 0);
+        r.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
+        list.addView(r);
+    }
+
+    private void line(String title, String now, boolean attention, Runnable r) { line(title, title, now, attention, part, 0, r); }
+
+    /** One line of a menu: a name, and below it what is set now. label: the full name for TalkBack. */
+    private void line(String label, String title, String now, boolean attention, int group, int icon, Runnable r) {
+        LinearLayout b = new LinearLayout(this), words = new LinearLayout(this);
         b.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        b.setMinimumHeight(dp(76));
-        b.setPadding(dp(14), dp(10), dp(14), dp(10));
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setColor(attention ? 0xFFFFF1DE : 0xFFF1F4F6);
-        g.setCornerRadius(dp(14));
-        b.setBackground(g);
+        b.setMinimumHeight(dp(icon == 0 ? 64 : 74));
+        b.setBackground(plate(0xFFF1F5F9, 0));
+        b.setClipToOutline(true);
+        View bar = new View(this);
+        bar.setBackgroundColor(HUE[group]);
+        b.addView(bar, new LinearLayout.LayoutParams(dp(5), -1));
+        if (icon != 0) {
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(dp(30), dp(30));
+            q.leftMargin = dp(14);
+            b.addView(icon(icon, HUE[group]), q);
+        }
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(14), dp(8), dp(10), dp(8));
         TextView t = new TextView(this), n = new TextView(this);
-        t.setText(title); t.setTextSize(20); t.setTextColor(0xFF171717); t.setTypeface(null, android.graphics.Typeface.BOLD);
-        n.setText(now); n.setTextSize(16); n.setTextColor(attention ? 0xFF7A3E00 : 0xFF3E4A54);
-        b.addView(t); b.addView(n);
+        t.setText(title); t.setTextSize(19); t.setTextColor(0xFF171717); t.setTypeface(null, android.graphics.Typeface.BOLD);
+        n.setText(attention ? "⚠ " + now : now); n.setTextSize(15); n.setTextColor(attention ? 0xFF92400E : 0xFF3E4A54);
+        if (attention) n.setTypeface(null, android.graphics.Typeface.BOLD);
+        words.addView(t); words.addView(n);
+        b.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams e = new LinearLayout.LayoutParams(dp(18), dp(18));
+        e.rightMargin = dp(12);
+        b.addView(icon(R.drawable.ic_next, 0xFF64748B), e);
         b.setClickable(true); b.setFocusable(true);
-        b.setContentDescription(title + " " + now);
+        b.setContentDescription(label + " " + now);
         b.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(10);
+        p.topMargin = dp(8);
         list.addView(b, p);
     }
+
+    /** A line of the first page, in the colour of the group that it opens. */
+    private void group(int g, String title, String now, boolean attention) { line(title, title, now, attention, g, ICON[g], () -> go(g, -1)); }
 
     private void menu() {
         text("ตั้งค่าเครื่อง", 26, true);
         List<String> bad = problems();
-        line("ความพร้อมของเครื่อง", bad.isEmpty() ? "พร้อมใช้งาน" : "ต้องแก้: " + String.join(", ", bad), !bad.isEmpty(), () -> go(READY, -1));
+        group(READY, "ความพร้อมของเครื่อง", bad.isEmpty() ? "พร้อมใช้งาน" : "ต้องแก้: " + String.join(", ", bad), !bad.isEmpty());
         StringBuilder who = new StringBuilder();
         for (int i = 0; i < Store.PEOPLE; i++) if (s.person(i).on) who.append(who.length() == 0 ? "" : ", ").append(s.person(i).name);
-        line("คนในครอบครัว", who.length() == 0 ? "ยังไม่ได้ใส่ใคร" : who.toString(), who.length() == 0, () -> go(FAMILY, -1));
+        group(FAMILY, "คนในครอบครัว", who.length() == 0 ? "ยังไม่ได้ใส่ใคร" : who.toString(), who.length() == 0);
         int on = 0, unsure = 0;
         for (int i = 0; i < Reminders.COUNT; i++) if (Reminders.on(this, i)) {
             on++;
             if (Reminders.day(this, i) == Reminders.today() && Reminders.state(this, i) == Reminders.UNSURE) unsure++;
         }
         boolean old = Reminders.oldOnes(this);
-        line("เตือนกินยา", old ? "การเตือนแบบเดิมหยุดแล้ว ต้องตั้งเวลาใหม่" : on == 0 ? "ยังไม่ได้ตั้ง" : "เปิดอยู่ " + on + " ช่วง" + (unsure > 0 ? "  วันนี้ยังไม่ยืนยัน " + unsure : ""), old || unsure > 0, () -> go(MEDS, -1));
-        line("หน้าจอและการกด", (s.lightTheme() ? "พื้นสว่าง" : "พื้นเข้ม") + "  กดค้าง " + s.holdMs() / 1000f + " วินาที", false, () -> go(SCREEN, -1));
-        line("การโทรและเสียง", (s.autoSpeaker() ? "เปิดลำโพงเอง" : "ไม่เปิดลำโพงเอง") + (Voice.ready() ? "  เสียงไทยพร้อม" : "  ยังไม่มีเสียงไทย"), !Voice.ready(), () -> go(SOUND, -1));
-        line("ฉุกเฉินและรหัส", s.real1669() ? "1669 โทรจริง" : "1669 โหมดทดสอบ กดแล้วไม่โทรจริง", !s.real1669(), () -> go(SAFETY, -1));
-        button("เสร็จแล้ว กลับหน้าหลัก", this::finish);
+        group(MEDS, "เตือนกินยา", old ? "การเตือนแบบเดิมหยุดแล้ว ต้องตั้งเวลาใหม่" : on == 0 ? "ยังไม่ได้ตั้ง" : "เปิดอยู่ " + on + " ช่วง" + (unsure > 0 ? "  วันนี้ยังไม่ยืนยัน " + unsure : ""), old || unsure > 0);
+        group(SCREEN, "หน้าจอและการกด", (s.lightTheme() ? "พื้นสว่าง" : "พื้นเข้ม") + "  กดค้าง " + s.holdMs() / 1000f + " วินาที", false);
+        group(SOUND, "การโทรและเสียง", (s.autoSpeaker() ? "เปิดลำโพงเอง" : "ไม่เปิดลำโพงเอง") + (Voice.ready() ? "  เสียงไทยพร้อม" : "  ยังไม่มีเสียงไทย"), !Voice.ready());
+        group(SAFETY, "ฉุกเฉินและรหัส", s.real1669() ? "1669 โทรจริง" : "1669 โหมดทดสอบ กดแล้วไม่โทรจริง", !s.real1669());
+        group(REPORT, "รายงานปัญหา", "คัดลอกส่งให้ Claude ช่วยแก้", false);
+        strong("เสร็จแล้ว กลับหน้าหลัก", this::finish);
     }
 
     /** What would keep the phone from doing its work, in a few words each. */
@@ -288,12 +355,16 @@ public class CareActivity extends Activity {
     private void medicines() {
         head("เตือนกินยา");
         text("เปิดเฉพาะช่วงที่หมอหรือเภสัชกรสั่ง และตั้งเวลาตามนั้น", 16, false);
+        int[] sky = {R.drawable.ic_morning, R.drawable.ic_noon, R.drawable.ic_evening, R.drawable.ic_night, R.drawable.ic_drop};
+        String[] when = {"เช้า", "กลางวัน", "เย็น", "ก่อนนอน", "หยอดตา"};
         for (int i = 0; i < Reminders.COUNT; i++) {
-            int k = i;
+            int k = i, g = i < 6 ? i / 2 : i - 3;
+            if (i >= 6 || i % 2 == 0) title(when[g], sky[g], g == 3 ? 0xFF475569 : 0, 18); // the pale moon needs a darker tint on white
             boolean unsure = Reminders.on(this, i) && Reminders.day(this, i) == Reminders.today() && Reminders.state(this, i) == Reminders.UNSURE;
-            line(Reminders.NAME[i], Reminders.status(this, i), unsure, () -> go(MEDS, k));
+            line(Reminders.NAME[i], i < 6 ? i % 2 == 0 ? "ก่อนอาหาร" : "หลังอาหาร" : when[g], Reminders.status(this, i), unsure, MEDS, 0, () -> go(MEDS, k));
         }
-        if (Reminders.oldOnes(this)) button("ตั้งเวลายาครบทุกช่วงแล้ว", () -> { Reminders.allSet(this); page(); });
+        text("", 8, false);
+        if (Reminders.oldOnes(this)) strong("ตั้งเวลายาครบทุกช่วงแล้ว", () -> { Reminders.allSet(this); page(); });
         button("ดูประวัติการกดยืนยัน", () -> go(MEDS, HISTORY));
     }
 
@@ -325,16 +396,16 @@ public class CareActivity extends Activity {
             ImageView v = new ImageView(this);
             v.setImageBitmap(b);
             list.addView(v, new LinearLayout.LayoutParams(dp(150), dp(150)));
-            button("ลบรูปยา", () -> { s.medPhoto(i).delete(); page(); });
+            careful("ลบรูปยา", () -> { s.medPhoto(i).delete(); page(); });
         }
         button(b == null ? "เลือกรูปยา" : "เปลี่ยนรูปยา", () -> leave(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PILLS + i));
 
         text("เสียงเตือน", 20, true);
         own[0] = field("ข้อความที่ให้พูด (เว้นว่างไว้ก็ได้)", Reminders.own(this, i), InputType.TYPE_CLASS_TEXT);
         text("ถ้าเว้นว่าง จะพูดว่า " + (Reminders.own(this, i).isEmpty() ? Reminders.text(this, i) : "ข้อความมาตรฐานของช่วงนี้"), 16, false);
-        button("บันทึกข้อความ", () -> { Reminders.save(this, i, Reminders.on(this, i), Reminders.minute(this, i), own[0].getText().toString()); toast("บันทึกแล้ว"); });
+        strong("บันทึกข้อความ", () -> { Reminders.save(this, i, Reminders.on(this, i), Reminders.minute(this, i), own[0].getText().toString()); toast("บันทึกแล้ว"); });
         button(s.voiceFile(i).exists() ? "เปลี่ยนไฟล์เสียงที่อัดไว้" : "ใช้เสียงที่อัดไว้แทน", () -> leave(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), VOICE + i));
-        if (s.voiceFile(i).exists()) button("ลบไฟล์เสียง", () -> { s.voiceFile(i).delete(); page(); });
+        if (s.voiceFile(i).exists()) careful("ลบไฟล์เสียง", () -> { s.voiceFile(i).delete(); page(); });
     }
 
     private void screen() {
@@ -354,7 +425,7 @@ public class CareActivity extends Activity {
         check("เตือนแบตเตอรี่ด้วยเสียง", s.speakBattery(), v -> s.p.edit().putBoolean("speakBattery", v).apply());
         if (!Voice.ready()) {
             text("เครื่องนี้ยังไม่มีเสียงพูดภาษาไทย ต่อ Wi-Fi แล้วกดปุ่มนี้ เลือกภาษาไทยเพื่อดาวน์โหลด", 16, false);
-            button("ติดตั้งเสียงพูดภาษาไทย", () -> leave(new Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), 0));
+            strong("ติดตั้งเสียงพูดภาษาไทย", () -> leave(new Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), 0));
         }
         button("ลองฟังเสียงพูด", () -> { if (Voice.ready()) Voice.hint("ทดสอบเสียงพูดภาษาไทย"); else toast("เครื่องนี้ยังไม่มีเสียงภาษาไทย"); });
     }
@@ -362,15 +433,47 @@ public class CareActivity extends Activity {
     private void safety() {
         head("ฉุกเฉินและรหัส");
         text(s.real1669() ? "ปุ่ม 1669 ตอนนี้: โทรจริง" : "ปุ่ม 1669 ตอนนี้: โหมดทดสอบ กดแล้วไม่โทรจริง", 17, false);
-        button(s.real1669() ? "เปลี่ยนเป็นโหมดทดสอบ" : "เปิดให้โทร 1669 จริง", this::switch1669);
+        careful(s.real1669() ? "เปลี่ยนเป็นโหมดทดสอบ" : "เปิดให้โทร 1669 จริง", this::switch1669);
         button("เปลี่ยนรหัสผู้ดูแล", this::changePin);
+    }
+
+    private void report() {
+        head("รายงานปัญหา");
+        text("ติ๊กอาการที่เจอ แล้วกดคัดลอก นำไปวางในแชตกับ Claude", 16, false);
+        List<CheckBox> ticks = new ArrayList<>();
+        for (String x : Report.SIGNS) ticks.add(check(x, false, null));
+        EditText own = field("เล่าเพิ่ม เช่น เกิดตอนกี่โมง กดอะไรอยู่", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        text("ในรายงานไม่มีชื่อ เบอร์ รูป ข้อความเตือนยา หรือรหัส แต่มีเวลาเตือนยา อ่านตรวจได้ด้านล่างก่อนส่ง แอปไม่ส่งข้อมูลไปไหนเอง", 15, false);
+        TextView[] seen = new TextView[1];
+        Consumer<Boolean> make = share -> {
+            if (working) return;
+            working = true;
+            StringBuilder b = new StringBuilder();
+            for (CheckBox x : ticks) if (x.isChecked()) b.append("- ").append(x.getText()).append('\n');
+            String signs = b.toString(), more = own.getText().toString();
+            IO.execute(() -> {
+                String t = Report.text(getApplicationContext(), signs, more);
+                runOnUiThread(() -> {
+                    working = false;
+                    if (isFinishing() || isDestroyed() || part != REPORT) return;
+                    seen[0].setText(t);
+                    if (share) { leave(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "ส่งรายงาน"), 0); return; }
+                    getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Senior Phone", t));
+                    toast("คัดลอกแล้ว นำไปวางในแชตกับ Claude ได้เลย");
+                });
+            });
+        };
+        strong("คัดลอกรายงาน", () -> make.accept(false));
+        button("ส่งไปเครื่องอื่น (LINE หรือแอปอื่น)", () -> make.accept(true));
+        seen[0] = text("", 13, false);
+        seen[0].setTextIsSelectable(true);
     }
 
     private void role(String r, String label) {
         RoleManager m = getSystemService(RoleManager.class);
         if (!m.isRoleAvailable(r)) { text(label + ": เครื่องนี้ไม่รองรับ", 17, false); return; }
         if (m.isRoleHeld(r)) { text(label + ": ตั้งแล้ว", 17, false); return; }
-        button("ตั้งเป็น" + label, () -> leave(m.createRequestRoleIntent(r), ROLE));
+        strong("ตั้งเป็น" + label, () -> leave(m.createRequestRoleIntent(r), ROLE));
     }
 
     private void person(int i) {
@@ -399,7 +502,7 @@ public class CareActivity extends Activity {
             save.accept(false);
             leave(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PHOTO + i);
         });
-        button("บันทึก", () -> save.accept(true));
+        strong("บันทึก", () -> save.accept(true));
     }
 
     private void switch1669() {

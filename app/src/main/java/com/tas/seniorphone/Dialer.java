@@ -50,13 +50,14 @@ final class Dialer {
     }
 
     private static boolean place(Activity a, String number) {
-        if (a.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return false;
+        if (a.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) { Diary.add("dial: no permission"); return false; }
         try {
             Bundle x = new Bundle();
             if (Store.get(a).autoSpeaker()) x.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
             pendingUntil = SystemClock.elapsedRealtime() + 10_000;
             a.getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", number, null), x);
+            Diary.add("dial asked");
             return true;
-        } catch (RuntimeException e) { pendingUntil = 0; return false; }
+        } catch (RuntimeException e) { pendingUntil = 0; Diary.add("dial failed " + e.getClass().getSimpleName()); return false; }
     }
 }

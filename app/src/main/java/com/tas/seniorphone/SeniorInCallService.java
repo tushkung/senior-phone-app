@@ -20,7 +20,7 @@ public class SeniorInCallService extends InCallService {
     private Call speakerDone;
 
     private final Call.Callback cb = new Call.Callback() {
-        @Override public void onStateChanged(Call c, int s) { update(); }
+        @Override public void onStateChanged(Call c, int s) { Diary.add("call " + CallHub.id(c) + " state " + s); update(); }
         @Override public void onDetailsChanged(Call c, Call.Details d) { CallHub.changed(); }
     };
 
@@ -46,6 +46,7 @@ public class SeniorInCallService extends InCallService {
         CallHub.lastFailed = CallHub.lastBusy = false;
         Dialer.added(c);
         CallHub.calls.add(c);
+        Diary.add("call " + CallHub.id(c) + " added state " + c.getState() + (Store.get(this).byNumber(CallHub.number(c)) == null ? " unknown caller" : " family"));
         c.registerCallback(cb, h);
         ReminderService.deferForCall(this);
         update();
@@ -57,6 +58,7 @@ public class SeniorInCallService extends InCallService {
         CallHub.calls.remove(c);
         DisconnectCause d = c.getDetails() == null ? null : c.getDetails().getDisconnectCause();
         int code = d == null ? DisconnectCause.UNKNOWN : d.getCode();
+        Diary.add("call " + CallHub.id(c) + " ended cause " + code);
         CallHub.lastBusy = code == DisconnectCause.BUSY;
         CallHub.lastFailed = CallHub.lastBusy || code == DisconnectCause.ERROR || code == DisconnectCause.RESTRICTED;
         if (c == speakerDone) speakerDone = null;
@@ -66,6 +68,7 @@ public class SeniorInCallService extends InCallService {
     }
 
     @Override public void onCallAudioStateChanged(CallAudioState a) {
+        if (CallHub.audio == null || CallHub.audio.getRoute() != a.getRoute()) Diary.add("sound route " + a.getRoute());
         CallHub.audio = a;
         autoSpeaker();
         CallHub.changed();

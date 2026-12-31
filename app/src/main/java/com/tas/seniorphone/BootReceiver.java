@@ -5,5 +5,9 @@ import android.content.Context;
 import android.content.Intent;
 
 public class BootReceiver extends BroadcastReceiver {
-    @Override public void onReceive(Context c, Intent i) { Reminders.scheduleAll(c); Reminders.recover(c); }
+    @Override public void onReceive(Context c, Intent i) {
+        Diary.add("system " + String.valueOf(i.getAction()).replaceAll(".*\\.", ""));
+        Reminders.scheduleAll(c);
+        Reminders.recover(c);
+    }
 }

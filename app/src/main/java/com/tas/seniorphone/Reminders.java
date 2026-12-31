@@ -56,6 +56,7 @@ final class Reminders {
         SharedPreferences.Editor e = p(c).edit().putInt("medDay" + i, day).putInt("medState" + i, state).putInt("medTry" + i, tries);
         if (day != 0 && state != SKIPPED && (state != WAITING || tries > 0)) e.putString("medLog", logged(c, i, day, state));
         boolean ok = e.commit();
+        Diary.add("med " + i + " day " + day + " state " + state + " tries " + tries + (ok ? "" : " NOT STORED"));
         unsaved = !ok;
         return ok;
     }
@@ -149,7 +150,7 @@ final class Reminders {
         boolean timing = on != on(c, i) || minute != minute(c, i);
         SharedPreferences.Editor e = p(c).edit();
         e.putBoolean("medOn" + i, on).putInt("medAt" + i, minute).putString("medText" + i, own.trim());
-        if (timing) e.putLong("medSince" + i, System.currentTimeMillis());
+        if (timing) { e.putLong("medSince" + i, System.currentTimeMillis()); Diary.add("med " + i + (on ? " set to " + clock(minute) : " switched off")); }
         e.commit();
         if (timing) {
             cancelLater(c, i);
