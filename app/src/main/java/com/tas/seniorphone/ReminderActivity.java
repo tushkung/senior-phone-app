@@ -11,7 +11,10 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 
-/** Shown in pictures: time of day, the pills before or after the bowl, a tick, and a phone for "I am not sure". Nothing moves. */
+/**
+ * Shown in pictures: time of day, the pills before or after the bowl, a tick, and a phone for "I am not sure". Nothing moves.
+ * When it asks again, a large question mark stands in place of the pills, so nobody who can not read takes them twice.
+ */
 public class ReminderActivity extends Activity {
     private static final int[] SKY = {R.drawable.ic_morning, R.drawable.ic_noon, R.drawable.ic_evening, R.drawable.ic_night};
     private static ReminderActivity me;
@@ -40,7 +43,7 @@ public class ReminderActivity extends Activity {
         Ui u = new Ui(this);
         int i = in.getIntExtra("i", 0), day = in.getIntExtra("day", 0);
         long round = in.getLongExtra("round", -1), since = SystemClock.elapsedRealtime();
-        boolean test = in.getBooleanExtra("test", false), drops = i == Reminders.DROPS;
+        boolean test = in.getBooleanExtra("test", false), drops = i == Reminders.DROPS, asking = in.getBooleanExtra("asking", false);
         shown = round;
         LinearLayout r = u.col();
         r.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -55,8 +58,17 @@ public class ReminderActivity extends Activity {
             r.addView(t, u.lp(-1, -2, 0, 0));
         }
         Bitmap pills = BitmapFactory.decodeFile(Store.get(this).medPhoto(i).getPath());
-        if (!drops) {
-            r.addView(u.icon(SKY[Math.min(3, i / 2)], 0), new LinearLayout.LayoutParams(u.dp(118), u.dp(118)));
+        if (!drops) r.addView(u.icon(SKY[Math.min(3, i / 2)], 0), new LinearLayout.LayoutParams(u.dp(118), u.dp(118)));
+        if (asking) {
+            LinearLayout did = u.row();
+            did.setGravity(Gravity.CENTER);
+            View small = u.icon(drops ? R.drawable.ic_drop : R.drawable.ic_pill, 0);
+            small.setAlpha(.55f);
+            did.addView(small, new LinearLayout.LayoutParams(u.dp(76), u.dp(76)));
+            did.addView(u.icon(R.drawable.ic_question, u.light ? 0xFF9A5B00 : 0xFFFFC247), new LinearLayout.LayoutParams(u.dp(190), u.dp(190)));
+            did.setContentDescription("ถามว่าทำแล้วหรือยัง");
+            r.addView(did, u.lp(-1, 0, 1, 8));
+        } else if (!drops) {
             LinearLayout order = u.row(); // what comes first stands first
             order.setGravity(Gravity.CENTER);
             boolean before = i < 6 && i % 2 == 0, bed = i == 6;
@@ -69,7 +81,7 @@ public class ReminderActivity extends Activity {
             order.addView(u.icon(last, 0), new LinearLayout.LayoutParams(size, size));
             r.addView(order, u.lp(-1, pills == null ? 0 : -2, pills == null ? 1 : 0, 8));
         }
-        if (pills != null || drops) {
+        if (!asking && (pills != null || drops)) {
             ImageView v = u.face(-1);
             if (pills != null) { v.clearColorFilter(); v.setImageBitmap(pills); v.setScaleType(ImageView.ScaleType.CENTER_CROP); }
             else { v = u.icon(R.drawable.ic_drop, 0); }

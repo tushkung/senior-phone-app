@@ -531,6 +531,7 @@ def medicine():
     assert wait('กินแล้ว', 160, True), 'did not appear'
     assert until(lambda: 'again' in trace(), 240), f'no repeat {trace()}'
     assert 'first' not in trace()[trace().index('again'):], trace()
+    assert wait('ถามว่าทำแล้วหรือยัง', 60), 'the repeat still looks like an order'; shot('42-medicine-asking')
     tap('ไม่แน่ใจ โทรหา หนึ่ง'); assert until(calls), 'help button did not call'; tap('วางสาย'); assert until(lambda: not calls()), calls()
     assert wait('กินแล้ว', 60, True), 'not asked again after the help call'
     time.sleep(1); tap('กินแล้ว'); time.sleep(2)
@@ -551,7 +552,7 @@ def medicine_moved():
     assert pref('medAt1') == str(m) and pref('medDay1') == '0' and pref('medTry1') == '0', sh(f'cat {f}')
     adb('logcat', '-c', '-b', 'main'); home()
     assert wait('กินแล้ว', 160, True), 'the moved time did not ring'
-    time.sleep(3); assert trace() and 'first' not in trace(), trace(); tap('กินแล้ว')
+    time.sleep(3); assert trace() and 'first' not in trace(), trace(); assert find('ถามว่าทำแล้วหรือยัง'), 'shows an order'; tap('กินแล้ว')
 check('a moved medicine time never says take it twice', medicine_moved)
 hang_all()
 

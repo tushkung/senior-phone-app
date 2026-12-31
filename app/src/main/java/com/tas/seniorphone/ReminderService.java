@@ -28,6 +28,7 @@ public class ReminderService extends Service {
     private final ArrayDeque<Integer> waiting = new ArrayDeque<>();
     private MediaPlayer mp;
     private int which = -1, left, lastStart;
+    private boolean asking; // the page asks "did you?" instead of showing what to take
     private boolean told; // the words "take it" were used up for this dose
     private boolean badFile;
     private static long round; // one number per time a reminder starts
@@ -95,7 +96,7 @@ public class ReminderService extends Service {
         startForeground(full ? 10 : 9, b.build());
     }
 
-    private Intent page(int i) { return new Intent(this, ReminderActivity.class).putExtra("i", i % TEST).putExtra("test", i >= TEST).putExtra("day", Reminders.day(this, i % TEST)).putExtra("round", round).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
+    private Intent page(int i) { return new Intent(this, ReminderActivity.class).putExtra("i", i % TEST).putExtra("test", i >= TEST).putExtra("asking", asking).putExtra("day", Reminders.day(this, i % TEST)).putExtra("round", round).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
 
     private void quiet() {
         h.removeCallbacksAndMessages(null);
@@ -113,10 +114,11 @@ public class ReminderService extends Service {
         }
         if (i == null) { which = -1; stopSelfResult(lastStart); return; }
         which = i;
-        left = i >= TEST ? 1 : 2;
         told = n > 1;
+        left = i >= TEST || !told && !Voice.ready() ? 1 : 2; // without a voice the first sound is not repeated: he could take it for a second dose
         badFile = false;
         round++;
+        asking = told;
         foreground(i, false);
         try { startActivity(page(i)); } catch (RuntimeException e) { /* the pop-up below opens it */ }
         popped = false;
@@ -147,7 +149,7 @@ public class ReminderService extends Service {
         }
         if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(i)))) return;
         if (test) { h.postDelayed(play, 5_000); return; } // no voice to say that it is a trial: stay silent
-        Uri tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        Uri tone = RingtoneManager.getDefaultUri(told ? RingtoneManager.TYPE_NOTIFICATION : RingtoneManager.TYPE_ALARM);
         if (tone == null || !start(tone)) h.postDelayed(play, 15_000);
     }
 

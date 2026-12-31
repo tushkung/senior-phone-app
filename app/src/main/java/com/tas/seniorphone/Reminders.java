@@ -141,7 +141,7 @@ final class Reminders {
         String s = "เตือน " + clock(minute(c, i)) + " น.";
         if (day(c, i) != today()) return s;
         int k = state(c, i);
-        return s + (k == DONE ? "  วันนี้กดแล้ว" : k == UNSURE ? "  วันนี้ยังไม่ยืนยัน" : k == WAITING ? "  กำลังเตือน" : "  เริ่มพรุ่งนี้");
+        return s + (k == DONE ? "  วันนี้กดแล้ว เตือนอีกครั้งพรุ่งนี้" : k == UNSURE ? "  วันนี้ยังไม่ยืนยัน" : k == WAITING ? "  กำลังเตือน" : "  เริ่มพรุ่งนี้");
     }
 
     // ---- settings and alarms ----
@@ -202,15 +202,28 @@ final class Reminders {
         for (int i = 0; i < COUNT; i++) {
             if (!on(c, i)) continue;
             long at = clockAt(minute(c, i), 0), since = p(c).getLong("medSince" + i, 0);
+            if (since > now) p(c).edit().putLong("medSince" + i, since = now).commit(); // it was set while the clock was ahead
             if (at > now) at = clockAt(minute(c, i), -1);
             int d = dayOf(at);
             boolean late = now - at > LATE;
+            if (day(c, i) < d) { settle(c, i); missed(c, i, at, since); }
             if (day(c, i) == d) {
                 if (state(c, i) != WAITING) continue;
                 if (late) put(c, i, d, UNSURE, tries(c, i)); else later(c, i);
             } else if (since > 0 && at > since) { // it was due while it was switched on, and never started
                 if (open(c, i, at)) later(c, i);
-            } else if (day(c, i) < d) settle(c, i);
+            }
+        }
+    }
+
+    /** The phone was off for days: the history gets a line for each dose of the last week that never rang. */
+    private static void missed(Context c, int i, long latest, long since) {
+        for (int k = 7; since > 0 && k > 0; k--) {
+            Calendar t = Calendar.getInstance();
+            t.setTimeInMillis(latest);
+            t.add(Calendar.DAY_OF_YEAR, -k);
+            int d = dayOf(t.getTimeInMillis());
+            if (t.getTimeInMillis() > since && d > day(c, i) && known(c, i, d) < 0) p(c).edit().putString("medLog", logged(c, i, d, UNSURE)).commit();
         }
     }
 
