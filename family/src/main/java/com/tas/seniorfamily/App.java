@@ -77,7 +77,7 @@ public class App extends Application implements Calls.Listener {
     }
 
     @Override public void ended(int peer, Calls.End why, boolean incoming) {
-        if (debug) android.util.Log.i("SeniorNet", (ui == null ? "NOPAGE " : "") + "END_" + why);
+        if (debug) android.util.Log.i("SeniorNet", "END_" + why + (ui == null ? " NOPAGE" : ""));
         boolean sim = !incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED);
         switch (why) {
             case REFUSED: last = incoming ? "" : dad() + " ไม่ได้รับสาย"; break;

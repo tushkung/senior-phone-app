@@ -667,7 +667,7 @@ def net_setup():
     home(); assert until(lambda: 'net online' in diary(), 20), diary()
     sh(f'am start -n {FAM}/.MainActivity'); assert wait('วางรหัสที่คัดลอกไว้'); shot('50-family-link')
     b = next([int(v) for v in re.findall(r'\d+', n.get('bounds'))] for n in nodes() if n.get('class') == 'android.widget.EditText')
-    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text {LINK[:-1] + ("A" if LINK[-1] != "A" else "B")}')
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text {LINK[:-1] + ("A" if LINK[-1] != "A" else "J")}')
     if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
     tap('เชื่อมด้วยรหัสที่พิมพ์'); time.sleep(2); assert find('วางรหัสที่คัดลอกไว้'), 'a wrong code was taken'
     sh(f'input tap {b[2] - 30} {(b[1] + b[3]) // 2}; input keyevent MOVE_END DEL; input text {LINK[-1]}')
@@ -703,11 +703,13 @@ def family_calls():
     tap('รับสาย'); assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
     assert wait('กำลังคุย', 10); sh(f'am start -n {FAM}/.CallActivity'); assert wait('คุยผ่านเน็ต', 8)
     tap('วางสาย'); assert until(lambda: not calls(), 10), calls(); time.sleep(4); assert not find('วางสาย'), 'the page stays after hanging up'
-    # the page that the button itself opened must follow the call: he hangs up, it goes away
-    net_clear(); sh(f'input keyevent HOME; am start -n {FAM}/.MainActivity'); tap('โทรหาคุณพ่อ'); assert until(lambda: 'RINGING_THERE' in net_log(), 20), net_log()
+    # a page that another page of the app opened must follow the call to its end
     top = lambda: sh('dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"')
-    assert wait('รับสาย', 15, True); sh(f'am start -n {FAM}/.CallActivity'); assert wait('เครื่องปลายทางกำลังดัง', 8), 'the page does not follow the call'
-    sh(f'am start -n {PKG}/.InCallActivity'); tap('ไม่รับ'); assert until(lambda: 'END_REFUSED' in net_log(), 10), net_log(); time.sleep(4); assert '.CallActivity' not in top(), top()
+    net_clear(); sh(f'input keyevent HOME; am start -n {FAM}/.MainActivity'); tap('โทรหาคุณพ่อ'); assert until(lambda: 'RINGING_THERE' in net_log(), 20), net_log()
+    assert wait('รับสาย', 15, True); sh(f'am start -n {FAM}/.MainActivity --activity-reorder-to-front'); tap('กลับไปที่สาย'); assert wait('เครื่องปลายทางกำลังดัง', 8), top()
+    assert until(lambda: 'END_NO_ANSWER' in net_log(), 45), net_log(); time.sleep(4)
+    raw = adb('logcat', '-d', '-s', 'SeniorNet'); assert 'NOPAGE' not in raw, 'the call page did not hear the end'
+    assert '.CallActivity' not in top(), top(); shot('57b-family-after-call')
 check('family calls over the internet, elder answers', family_calls)
 hang_all()
 
