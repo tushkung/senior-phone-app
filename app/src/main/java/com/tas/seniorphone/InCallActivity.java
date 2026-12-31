@@ -86,29 +86,33 @@ public class InCallActivity extends Activity {
         LinearLayout root = u.col();
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(u.dp(26), u.dp(18), u.dp(26), u.dp(18));
-        root.addView(u.face(p == null ? -1 : p.i), new LinearLayout.LayoutParams(u.dp(230), 0, 1));
+        boolean sos = PhoneNum.same(lastNumber, Dialer.EMERGENCY);
+        root.addView(u.face(p != null ? p.i : sos ? -3 : -2), new LinearLayout.LayoutParams(u.dp(300), 0, 1));
         String line = kind.equals("ring") ? "โทรมา" : kind.equals("talk") ? "กำลังคุย" : kind.equals("hold") ? "พักสายอยู่" : kind.equals("dial") ? "กำลังโทร" : CallHub.lastBusy ? "สายไม่ว่าง" : CallHub.lastFailed ? "โทรไม่สำเร็จ" : "วางสายแล้ว";
-        root.addView(u.text(who, 36, u.ink), u.lp(-1, -2, 0, 10));
-        root.addView(u.text(line, 24, u.ink), u.lp(-1, -2, 0, 2));
+        // Seen: only the name or number, small, for whoever stands next to the elder. Two lines high, so the buttons never move.
+        android.widget.TextView name = u.text(p != null ? p.name : sos ? "1669" : lastNumber, 26, u.ink);
+        name.setMaxLines(1);
+        name.setContentDescription(who + " " + line);
+        root.addView(name, u.lp(-1, u.dp(44), 0, 8));
         speakerSlot = null;
         if (kind.equals("ring")) {
-            LinearLayout yes = u.button(R.drawable.ic_phone, "รับสาย", null, u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, 38);
+            LinearLayout yes = u.picture("รับสาย", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_phone, 92);
             yes.setOnClickListener(v -> { if (!early()) CallHub.answer(c); });
-            root.addView(yes, u.lp(-1, u.dp(124), 0, 18));
-            LinearLayout no = u.button(0, "ไม่รับ", null, u.card, u.ink, 28);
+            root.addView(yes, u.lp(-1, u.dp(146), 0, 12));
+            LinearLayout no = u.hangUp("ไม่รับ");
             no.setOnClickListener(v -> { if (!early()) CallHub.reject(c); });
-            root.addView(no, u.lp(u.dp(210), u.dp(80), 0, 28));
+            root.addView(no, u.lp(-1, u.dp(100), 0, 24));
         } else if (c != null) {
             if (kind.equals("hold")) {
-                LinearLayout on = u.button(R.drawable.ic_phone, "กลับไปคุย", null, u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, 32);
+                LinearLayout on = u.picture("กลับไปคุย", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_phone, 64);
                 on.setOnClickListener(v -> { if (!early()) CallHub.resume(c); });
                 root.addView(on, u.lp(-1, u.dp(100), 0, 18));
             }
             speakerSlot = new FrameLayout(this);
-            root.addView(speakerSlot, u.lp(-1, u.dp(104), 0, 18));
-            LinearLayout end = u.button(0, "วางสาย", null, u.light ? Ui.RED : u.card, u.light ? 0xFFFFFFFF : u.ink, 34);
+            root.addView(speakerSlot, u.lp(-1, u.dp(110), 0, 12));
+            LinearLayout end = u.hangUp("วางสาย");
             end.setOnClickListener(v -> { if (!early()) CallHub.end(c); });
-            root.addView(end, u.lp(-1, u.dp(108), 0, 28));
+            root.addView(end, u.lp(-1, u.dp(136), 0, 24));
             speaker();
         } else {
             if (CallHub.lastFailed) Voice.hint(CallHub.lastBusy ? "สายไม่ว่าง" : "โทรไม่สำเร็จ");
@@ -122,7 +126,7 @@ public class InCallActivity extends Activity {
         if (speakerSlot == null) return;
         boolean on = CallHub.speakerOn();
         speakerSlot.removeAllViews();
-        LinearLayout b = u.button(R.drawable.ic_speaker, "ลำโพง", on ? "เปิดอยู่" : "ปิดอยู่", on ? (u.light ? u.ink : Ui.PALE) : u.card, on ? u.bg : u.ink, 32);
+        LinearLayout b = u.picture(on ? "ลำโพง เปิดอยู่" : "ลำโพง ปิดอยู่", on ? (u.light ? u.ink : Ui.PALE) : u.card, on ? u.bg : u.ink, on ? R.drawable.ic_speaker : R.drawable.ic_speaker_off, 72);
         b.setOnClickListener(v -> { if (early()) return; Ui.buzz(this, 60); CallHub.toggleSpeaker(); });
         speakerSlot.addView(b, new FrameLayout.LayoutParams(-1, -1));
     }

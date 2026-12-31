@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.text.SimpleDateFormat;
@@ -164,35 +165,35 @@ public class HomeActivity extends Activity {
         if (!any) {
             TextView t = u.text("ให้ผู้ดูแลตั้งค่าก่อน\nครั้งต่อไปใช้สองนิ้วกดค้างที่นาฬิกาด้านบน 3 วินาที", 22, u.ink);
             people.addView(t, new LinearLayout.LayoutParams(-1, 0, 3));
-            LinearLayout set = u.button(0, "เริ่มตั้งค่า", null, u.card, u.ink, 28);
+            LinearLayout set = u.worded("เริ่มตั้งค่า", u.card, u.ink, 28);
             set.setOnClickListener(v -> startActivity(new Intent(this, CareActivity.class)));
             people.addView(set, u.lp(-1, 0, 1, 10));
         } else if (!u.light) {
-            for (Store.Person p : on) people.addView(person(p, false, on.size() <= 2 ? 3 - on.size() : 0), u.lp(-1, 0, 148, 10));
+            for (Store.Person p : on) people.addView(person(p, on.size() == 1), u.lp(-1, 0, 148, 10));
         } else {
             for (int i = 0; i < on.size(); i += 2) {
                 LinearLayout r = u.row();
-                r.addView(person(on.get(i), true, 0), new LinearLayout.LayoutParams(0, -1, 1));
+                r.addView(person(on.get(i), true), new LinearLayout.LayoutParams(0, -1, 1));
                 if (i + 1 < on.size()) {
                     LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, -1, 1);
                     q.leftMargin = u.dp(10);
-                    r.addView(person(on.get(i + 1), true, 0), q);
+                    r.addView(person(on.get(i + 1), true), q);
                 }
                 people.addView(r, u.lp(-1, 0, 296, 10));
             }
         }
         if (others && !more) {
-            LinearLayout go = u.step("ดูคนอื่น", false, 30);
-            go.setOnClickListener(v -> { Ui.buzz(this, 40); turn(true); });
+            LinearLayout go = u.step("ดูคนอื่น", false);
+            go.setOnClickListener(v -> { Ui.buzz(this, 40); turn(true); Voice.hint("เลือกคนที่จะโทรหา"); });
             people.addView(go, on.isEmpty() ? u.lp(-1, -1, 0, 10) : u.lp(-1, 0, 92, 10));
         }
-        LinearLayout sos = u.button(R.drawable.ic_ambulance, "1669", s.real1669() ? null : "โหมดทดสอบ", u.hot, u.hotInk, 36);
+        LinearLayout sos = u.ambulance("1669", s.real1669(), 100, 34, false);
         sos.setOnClickListener(v -> startActivity(new Intent(this, EmergencyActivity.class)));
         body.addView(sos, u.lp(-1, 0, 116, 10));
 
         torch = null;
         if (CallHub.busy() && !more) { // 1669 stays reachable during a call; this leads back to it
-            LinearLayout back = u.button(R.drawable.ic_phone, "กลับไปคุยสาย", null, u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, 26);
+            LinearLayout back = u.picture("กลับไปคุยสาย", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_phone, 54);
             back.setOnClickListener(v -> startActivity(new Intent(this, InCallActivity.class)));
             body.addView(back, u.lp(-1, u.dp(76), 0, 14));
             bar();
@@ -200,7 +201,7 @@ public class HomeActivity extends Activity {
             return;
         }
         if (more) {
-            LinearLayout back = u.step("กลับ", true, 26);
+            LinearLayout back = u.step("กลับ", true);
             back.setOnClickListener(v -> turn(false));
             body.addView(back, u.lp(-1, u.dp(76), 0, 14));
             bar();
@@ -208,7 +209,7 @@ public class HomeActivity extends Activity {
             return;
         }
         // Press and hold: it sits where the hand grips the phone and was switched on by accident.
-        torch = new PersonButton(this, s.holdMs(), () -> { if (!Torch.toggle(this)) Voice.hint("เปิดไฟฉายไม่ได้"); },
+        torch = new PersonButton(this, s.holdMs(), () -> { boolean was = Torch.on(); Voice.hint(!Torch.toggle(this) ? "เปิดไฟฉายไม่ได้" : was ? "ปิดไฟฉายแล้ว" : "เปิดไฟฉายแล้ว"); },
             () -> Voice.hint(Torch.on() ? "กดค้างไว้ เพื่อปิดไฟฉาย" : "กดค้างไว้ เพื่อเปิดไฟฉาย"));
         torch.setClipToOutline(true);
         torch.setGravity(Gravity.CENTER);
@@ -218,32 +219,36 @@ public class HomeActivity extends Activity {
         Ui.setRoot(this, root, u.bg);
     }
 
-    private View person(Store.Person p, boolean tile, int big) {
+    /** The photo is what counts. The small name is for the family. */
+    private View person(Store.Person p, boolean tile) {
         PersonButton b = new PersonButton(this, p.hold ? Store.get(this).holdMs() : 0, () -> call(p),
             () -> Voice.hint("กดค้างไว้ เพื่อโทรหา " + p.name));
         b.setBackground(u.box(u.card));
         b.setClipToOutline(true);
         b.setContentDescription("โทรหา " + p.name + (p.hold ? " กดค้าง" : ""));
-        LinearLayout names = u.col();
-        int faceWide = big == 2 ? 164 : big == 1 ? 118 : 92, wide = getResources().getDisplayMetrics().widthPixels;
-        TextView n = u.name(p.name, tile ? 26 : big == 2 ? 48 : big == 1 ? 40 : 32, u.ink, tile ? wide * 9 / 20 - u.dp(36) : wide * 84 / 100 - u.dp(faceWide + 40));
-        names.addView(n);
-        if (p.hold) names.addView(u.text("กดค้าง", big > 0 ? 22 : 18, u.ink));
-        View face = u.face(p.i);
-        int pad = u.dp(9);
+        int wide = getResources().getDisplayMetrics().widthPixels, pad = u.dp(9);
+        TextView n = u.name(p.name, 22, u.ink, tile ? wide * 9 / 20 - u.dp(76) : wide * 84 / 100 - u.dp(210));
+        View face = u.face(p.i), press = u.icon(R.drawable.ic_press, u.ink);
         b.setPadding(pad, pad, pad, pad);
+        LinearLayout names = u.row();
         if (tile) {
             b.setOrientation(LinearLayout.VERTICAL);
             b.setGravity(Gravity.CENTER);
-            b.addView(face, new LinearLayout.LayoutParams(u.dp(120), 0, 1));
+            b.addView(face, new LinearLayout.LayoutParams(-1, 0, 1));
+            names.addView(n);
+            if (p.hold) {
+                LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(u.dp(32), u.dp(32));
+                q.leftMargin = u.dp(8);
+                names.addView(press, q);
+            }
             b.addView(names);
         } else {
             b.setGravity(Gravity.CENTER_VERTICAL);
-            b.addView(face, new LinearLayout.LayoutParams(u.dp(faceWide), -1));
-            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(-2, -2);
-            q.leftMargin = u.dp(16);
+            b.addView(face, new LinearLayout.LayoutParams(u.dp(126), -1));
             n.setGravity(Gravity.START);
-            b.addView(names, q);
+            n.setPadding(u.dp(14), 0, 0, 0);
+            b.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
+            if (p.hold) b.addView(press, new LinearLayout.LayoutParams(u.dp(46), u.dp(46)));
         }
         return b;
     }
@@ -267,15 +272,14 @@ public class HomeActivity extends Activity {
         if (torch == null) return;
         boolean on = Torch.on();
         int fill = on ? (u.light ? u.ink : Ui.PALE) : u.bg, col = on ? u.bg : u.ink;
-        torch.removeAllViews();
         torch.setBackground(u.box(fill));
-        torch.addView(u.icon(R.drawable.ic_torch, col), new LinearLayout.LayoutParams(u.dp(34), u.dp(34)));
-        TextView t = u.text(on ? "ไฟฉาย เปิดอยู่" : "ไฟฉาย", 22, col);
-        t.setPadding(u.dp(12), 0, 0, 0);
-        torch.addView(t);
-        TextView hold = u.text("กดค้าง", 18, col);
-        hold.setPadding(u.dp(12), 0, 0, 0);
-        torch.addView(hold);
+        torch.removeAllViews();
+        ImageView lamp = u.icon(R.drawable.ic_torch, col);
+        lamp.setRotation(90);
+        torch.addView(lamp, new LinearLayout.LayoutParams(u.dp(52), u.dp(52)));
+        LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(u.dp(42), u.dp(42));
+        q.leftMargin = u.dp(30);
+        torch.addView(u.icon(R.drawable.ic_press, col), q);
         torch.setContentDescription(on ? "ไฟฉาย เปิดอยู่ กดค้าง" : "ไฟฉาย ปิดอยู่ กดค้าง");
     }
 

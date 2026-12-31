@@ -177,6 +177,7 @@ def import_setup():
     if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
     tap('ตกลง')
     assert wait('ตั้งค่าเครื่อง', 15), 'PIN page did not open settings'
+    shot('30-settings-menu'); tap('คนในครอบครัว')
     pick('family-setup.zip')
     one = saved()
     assert (one['num0'], one['num1'], one['pic1']) == (N1, N2, '') and pics() == [one['pic0']], f'{one} {pics()}'
@@ -189,7 +190,7 @@ def import_setup():
     n = next(n for n in nodes() if n.get('class') == 'android.widget.EditText'); b = [int(v) for v in re.findall(r'\d+', n.get('bounds'))]
     sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text 135790')
     if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
-    tap('ตกลง'); assert wait('ตั้งค่าเครื่อง', 15)
+    tap('ตกลง'); assert wait('ตั้งค่าเครื่อง', 15); tap('คนในครอบครัว')
     pick('nophoto-setup.zip')
     two = saved()
     assert two['num0'] == N4 and two['pic0'] == '' and pics() == [], f'old face kept: {two} {pics()}'
@@ -480,9 +481,9 @@ hang_all()
 
 def reminder():
     t = datetime.strptime(sh('date +%H:%M'), '%H:%M') + timedelta(minutes=2)
-    prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home(); sh('input keyevent SLEEP')
-    assert wait('ทำแล้ว', 150, True), 'did not appear'
-    shot('12-reminder'); tap('ทำแล้ว'); time.sleep(2)
+    prefs(medOn0=True, medAt0=t.hour * 60 + t.minute); home(); sh('input keyevent SLEEP')
+    assert wait('กินแล้ว', 150, True), 'did not appear'
+    shot('12-reminder'); tap('กินแล้ว'); time.sleep(2)
     assert 'ReminderService' not in sh(f'dumpsys activity services {PKG}'), 'still playing'
 check('medicine reminder wakes the screen and stops when pressed', reminder)
 
@@ -495,15 +496,66 @@ def alarms():
 
 def reminder_call():
     t = datetime.strptime(sh('date +%H:%M'), '%H:%M') + timedelta(minutes=2)
-    prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home()
-    assert wait('ทำแล้ว', 150, True); adb('emu', 'gsm', 'call', N1)
+    prefs(medOn0=True, medAt0=t.hour * 60 + t.minute); home()
+    assert wait('กินแล้ว', 150, True); adb('emu', 'gsm', 'call', N1)
     assert wait('รับสาย', 15, True), 'call hidden by the reminder'
     assert until(lambda: any(3.5 < m < 5.5 for m in alarms()), 6), f'alarms: {alarms()}'
     tap('ไม่รับ'); assert wait('โทรหา หนึ่ง', 15), 'home not shown after the call'
-    assert wait('ทำแล้ว', 400, True), 'the reminder never came back'
-    tap('ทำแล้ว')
+    assert wait('กินแล้ว', 400, True), 'the reminder never came back'
+    tap('กินแล้ว')
 check('a call interrupts the reminder, which comes back five minutes later', reminder_call)
 hang_all()
+
+
+def pref(k):
+    m = re.search(rf'name="{k}"(?: value="([^"]*)"|>([^<]*)<)', sh(f'cat /data/data/{PKG}/shared_prefs/senior.xml')); return (m[1] or m[2]) if m else None
+
+
+def pictures():
+    prefs(more=(1, 2, 3), hold=(1, 2, 3)); circle(); home()
+    for i in range(8):
+        sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i {i} --ez test true')
+        t = 'หยอดแล้ว' if i == 7 else 'กินแล้ว'
+        assert wait(t, 10, True), i; b = find(t, True); q = find('ไม่แน่ใจ โทรหา หนึ่ง', True); assert q and q[3] <= 1600, q
+        shot(f'40-medicine-{i}'); time.sleep(1); tap(t); assert wait('โทรหา หนึ่ง', 8), 'page did not close'
+    assert pref('medLog') is None, 'a trial run was noted as a dose'
+check('eight medicine pictures, trial runs leave no trace', pictures)
+
+
+def medicine():
+    t = datetime.fromisoformat(sh("date '+%Y-%m-%dT%H:%M:00'")) + timedelta(minutes=2)
+    prefs(medOn1=True, medAt1=t.hour * 60 + t.minute, pretendVoice=1, medDelay=15000); home(); adb('logcat', '-c', '-b', 'main')
+    assert wait('กินแล้ว', 160, True), 'did not appear'
+    assert until(lambda: 'again' in trace(), 240), f'no repeat {trace()}'
+    assert 'first' not in trace()[trace().index('again'):], trace()
+    tap('ไม่แน่ใจ โทรหา หนึ่ง'); assert until(calls), 'help button did not call'; tap('วางสาย'); assert until(lambda: not calls()), calls()
+    assert wait('กินแล้ว', 60, True), 'not asked again after the help call'
+    time.sleep(1); tap('กินแล้ว'); time.sleep(2)
+    assert pref('medState1') == '1' and '|1|' in pref('medLog'), f'{pref("medState1")} {pref("medLog")}'
+    sh(f'am start-foreground-service -n {PKG}/.ReminderService --ei i 1'); time.sleep(6)
+    assert not find('กินแล้ว'), 'asked again for a dose that was confirmed today'
+check('unanswered medicine repeats safely, a confirmed dose never returns', medicine)
+hang_all()
+
+
+def settings():
+    prefs(); home(); sh(f'am start -n {PKG}/.CareActivity'); assert wait('ตั้งรหัสผู้ดูแล')
+    for n in [n for n in nodes() if n.get('class') == 'android.widget.EditText']:
+        b = [int(v) for v in re.findall(r'\d+', n.get('bounds'))]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text 135790')
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
+    tap('ตกลง'); assert wait('ตั้งค่าเครื่อง', 15); shot('31-settings-menu')
+    names = ('ความพร้อมของเครื่อง', 'คนในครอบครัว', 'เตือนกินยา', 'หน้าจอและการกด', 'การโทรและเสียง', 'ฉุกเฉินและรหัส')
+    for t in names: b = find(t, True); assert b and b[3] <= 1600, f'{t} needs scrolling {b}'
+    for i, t in enumerate(names):
+        tap(t); assert wait('‹  กลับ', 6), t; shot(f'32-settings-{i + 1}'); sh('input keyevent BACK'); assert wait('ตั้งค่าเครื่อง', 6), 'back did not return to the menu'
+    tap('เตือนกินยา'); tap('หลังอาหารเช้า'); tap('เปิดเตือนช่วงนี้'); time.sleep(1); shot('33-settings-medicine')
+    assert pref('medOn1') == 'true', pref('medOn1')
+    for _ in range(8):
+        if find('ลองเตือนตอนนี้', True): break
+        sh('input swipe 360 1200 360 600 400')
+    tap('ลองเตือนตอนนี้'); assert wait('กินแล้ว', 10, True); time.sleep(1); tap('กินแล้ว'); assert wait('ลองเตือนตอนนี้', 10), 'did not come back to settings'
+    sh('input keyevent BACK'); assert wait('หลังอาหารเช้า', 6); sh('input keyevent BACK'); assert wait('ตั้งค่าเครื่อง', 6)
+check('six settings groups, back goes one step', settings)
 
 
 check('no crash before the restart', lambda: not crashed())

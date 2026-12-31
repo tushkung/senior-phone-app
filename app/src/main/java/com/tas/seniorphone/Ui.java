@@ -56,10 +56,11 @@ final class Ui {
         return t;
     }
 
+    /** color 0 keeps the colours of the drawing. */
     ImageView icon(int res, int color) {
         ImageView v = new ImageView(c);
         v.setImageResource(res);
-        v.setColorFilter(color);
+        if (color != 0) v.setColorFilter(color);
         return v;
     }
 
@@ -82,7 +83,7 @@ final class Ui {
         v.setBackground(r);
         v.setClipToOutline(true);
         if (b != null) { v.setImageBitmap(b); v.setScaleType(ImageView.ScaleType.CENTER_CROP); }
-        else { v.setImageResource(R.drawable.ic_person); v.setColorFilter(0xFF2C2C2C); }
+        else { v.setImageResource(person == -2 ? R.drawable.ic_question : person == -3 ? R.drawable.ic_ambulance : R.drawable.ic_person); v.setColorFilter(0xFF2C2C2C); }
         return v;
     }
 
@@ -94,41 +95,55 @@ final class Ui {
         return t;
     }
 
-    /** Goes to another page. Dashed and without a face, so it does not look like a call button. */
-    LinearLayout step(String label, boolean back, float size) {
+    /** A button that is understood without reading. The label is only for TalkBack and the tests. */
+    LinearLayout picture(String label, int fill, int color, int... iconAndSize) {
         LinearLayout b = row();
-        GradientDrawable g = box(bg);
-        g.setStroke(dp(3), line, dp(10), dp(7));
-        b.setBackground(g);
+        b.setBackground(box(fill));
         b.setGravity(Gravity.CENTER);
-        ImageView arrow = icon(R.drawable.ic_next, ink);
-        if (back) arrow.setRotation(180);
-        TextView t = text(label, size, ink);
-        t.setPadding(dp(14), 0, dp(14), 0);
-        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(dp(32), dp(32));
-        if (back) b.addView(arrow, a);
-        b.addView(t);
-        if (!back) b.addView(arrow, a);
+        for (int i = 0; i < iconAndSize.length; i += 2) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(iconAndSize[i + 1]), dp(iconAndSize[i + 1]));
+            if (i > 0) p.leftMargin = dp(20);
+            b.addView(icon(iconAndSize[i], color), p);
+        }
         b.setClickable(true);
         b.setFocusable(true);
         b.setContentDescription(label);
         return b;
     }
 
-    /** Icon + label button. */
-    LinearLayout button(int icon, String label, String small, int fill, int color, float size) {
-        LinearLayout b = row();
-        b.setBackground(box(fill));
-        b.setGravity(Gravity.CENTER);
-        if (icon != 0) b.addView(icon(icon, color), new LinearLayout.LayoutParams(dp(size * 1.5f), dp(size * 1.5f)));
+    /** Words, for the caregiver only. */
+    LinearLayout worded(String label, int fill, int color, float size) {
+        LinearLayout b = picture(label, fill, color);
+        b.addView(text(label, size, color));
+        return b;
+    }
+
+    /** End or refuse a call: the handset lies down on dark red. */
+    LinearLayout hangUp(String label) {
+        LinearLayout b = picture(label, RED, Color.WHITE, R.drawable.ic_phone, 72);
+        b.getChildAt(0).setRotation(135);
+        return b;
+    }
+
+    /** Goes to another page. Dashed and without a face, so it does not look like a call button. */
+    LinearLayout step(String label, boolean back) {
+        LinearLayout b = back ? picture(label, bg, ink, R.drawable.ic_next, 34, R.drawable.ic_home, 54) : picture(label, bg, ink, R.drawable.ic_people, 110, R.drawable.ic_next, 38);
+        if (back) b.getChildAt(0).setRotation(180);
+        else if (!light) ((ImageView) b.getChildAt(0)).clearColorFilter();
+        GradientDrawable g = box(bg);
+        g.setStroke(dp(3), line, dp(10), dp(7));
+        b.setBackground(g);
+        return b;
+    }
+
+    /** Ambulance and number; the small line only shows while the button is in test mode, for the caregiver. */
+    LinearLayout ambulance(String label, boolean real, int iconSize, float size, boolean tall) {
+        LinearLayout b = picture(real ? label : label + " โหมดทดสอบ", hot, hotInk, R.drawable.ic_ambulance, iconSize);
         LinearLayout t = col();
-        t.setPadding(dp(14), 0, dp(4), 0);
-        t.addView(text(label, size, color));
-        if (small != null) t.addView(text(small, 17, color));
+        if (tall) b.setOrientation(LinearLayout.VERTICAL); else t.setPadding(dp(16), 0, 0, 0);
+        t.addView(text("1669", size, hotInk));
+        if (!real) t.addView(text("โหมดทดสอบ", 16, hotInk));
         b.addView(t);
-        b.setClickable(true);
-        b.setFocusable(true);
-        b.setContentDescription(small == null ? label : label + " " + small);
         return b;
     }
 

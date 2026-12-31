@@ -113,7 +113,7 @@ final class Ringer {
         Store.Person p = Store.get(c).byNumber(CallHub.number(call));
         hush();
         App.trace("say");
-        Voice.say(p == null ? "มีสายโทรเข้า" : p.name + " โทรมา", AudioAttributes.USAGE_NOTIFICATION_RINGTONE, () -> {
+        Voice.say(p == null ? "มีสายจากคนไม่รู้จัก" : p.name + " โทรมา", AudioAttributes.USAGE_NOTIFICATION_RINGTONE, () -> {
             if (owner != call) return;
             sound();
             h.postDelayed(speak, 4500);

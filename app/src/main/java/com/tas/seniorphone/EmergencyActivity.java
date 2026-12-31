@@ -18,13 +18,13 @@ public class EmergencyActivity extends Activity {
         boolean real = Store.get(this).real1669();
         LinearLayout root = u.col();
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(u.dp(28), u.dp(90), u.dp(28), 0);
-        LinearLayout go = u.button(R.drawable.ic_ambulance, "โทร 1669", real ? null : "โหมดทดสอบ", u.hot, u.hotInk, 36);
-        LinearLayout back = u.button(0, "กลับ", null, u.card, u.ink, 28);
-        TextView note = u.text("", 26, u.ink);
-        root.addView(go, u.lp(-1, u.dp(150), 0, 0));
-        root.addView(back, u.lp(u.dp(220), u.dp(84), 0, 36));
-        root.addView(note, u.lp(-1, -2, 0, 30));
+        root.setPadding(u.dp(28), u.dp(40), u.dp(28), 0);
+        LinearLayout go = u.ambulance("โทร 1669", real, 210, 52, true);
+        LinearLayout back = u.picture("กลับ", u.card, u.ink, R.drawable.ic_cross, 76);
+        TextView note = u.text("", 20, u.ink);
+        root.addView(go, u.lp(-1, u.dp(330), 0, 0));
+        root.addView(back, u.lp(u.dp(240), u.dp(140), 0, 40));
+        root.addView(note, u.lp(-1, -2, 0, 14));
         go.setOnClickListener(v -> {
             if (SystemClock.elapsedRealtime() - shown < 700) return;
             Ui.buzz(this, 150);
@@ -36,7 +36,7 @@ public class EmergencyActivity extends Activity {
         });
         back.setOnClickListener(v -> finish());
         Ui.setRoot(this, root, u.bg);
-        Voice.hint("กดปุ่มใหญ่ เพื่อโทรขอความช่วยเหลือฉุกเฉิน");
+        Voice.hint("กดรูปรถพยาบาลอีกครั้ง เพื่อเรียกคนมาช่วย ถ้าไม่โทร กดกากบาท");
     }
 
     @Override protected void onResume() { super.onResume(); shown = SystemClock.elapsedRealtime(); }

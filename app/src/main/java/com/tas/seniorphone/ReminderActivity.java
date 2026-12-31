@@ -2,11 +2,18 @@ package com.tas.seniorphone;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 
+/** Shown in pictures: time of day, the pills before or after the bowl, a tick, and a phone for "I am not sure". Nothing moves. */
 public class ReminderActivity extends Activity {
+    private static final int[] SKY = {R.drawable.ic_morning, R.drawable.ic_noon, R.drawable.ic_evening, R.drawable.ic_night};
     private static ReminderActivity me;
     private boolean front;
     private long shown = -1;
@@ -28,16 +35,73 @@ public class ReminderActivity extends Activity {
 
     private void show(Intent in) {
         Ui u = new Ui(this);
-        int i = in.getIntExtra("i", 0);
-        long round = in.getLongExtra("round", -1);
+        int i = in.getIntExtra("i", 0), day = in.getIntExtra("day", 0);
+        long round = in.getLongExtra("round", -1), since = SystemClock.elapsedRealtime();
+        boolean test = in.getBooleanExtra("test", false), drops = i == Reminders.DROPS;
         shown = round;
         LinearLayout r = u.col();
-        r.setGravity(Gravity.CENTER);
-        r.setPadding(u.dp(28), 0, u.dp(28), 0);
-        r.addView(u.text(Reminders.text(this, i), 38, u.ink));
-        LinearLayout ok = u.button(0, "ทำแล้ว", null, u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, 38);
-        ok.setOnClickListener(v -> { finish(); ReminderService.acknowledge(round); });
-        r.addView(ok, u.lp(-1, u.dp(130), 0, 40));
+        r.setGravity(Gravity.CENTER_HORIZONTAL);
+        r.setPadding(u.dp(24), u.dp(14), u.dp(24), u.dp(16));
+        r.setContentDescription(Reminders.NAME[i]);
+
+        Bitmap pills = BitmapFactory.decodeFile(Store.get(this).medPhoto(i).getPath());
+        if (!drops) {
+            r.addView(u.icon(SKY[Math.min(3, i / 2)], 0), new LinearLayout.LayoutParams(u.dp(118), u.dp(118)));
+            LinearLayout order = u.row(); // what comes first stands first
+            order.setGravity(Gravity.CENTER);
+            boolean before = i < 6 && i % 2 == 0, bed = i == 6;
+            int first = before || bed ? R.drawable.ic_pill : R.drawable.ic_eaten, last = bed ? R.drawable.ic_bed : before ? R.drawable.ic_rice : R.drawable.ic_pill;
+            int size = u.dp(pills == null ? 124 : 84);
+            order.addView(u.icon(first, 0), new LinearLayout.LayoutParams(size, size));
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(u.dp(34), u.dp(34));
+            q.leftMargin = q.rightMargin = u.dp(8);
+            order.addView(u.icon(R.drawable.ic_next, u.ink), q);
+            order.addView(u.icon(last, 0), new LinearLayout.LayoutParams(size, size));
+            r.addView(order, u.lp(-1, pills == null ? 0 : -2, pills == null ? 1 : 0, 8));
+        }
+        if (pills != null || drops) {
+            ImageView v = u.face(-1);
+            if (pills != null) { v.clearColorFilter(); v.setImageBitmap(pills); v.setScaleType(ImageView.ScaleType.CENTER_CROP); }
+            else { v = u.icon(R.drawable.ic_drop, 0); }
+            r.addView(v, u.lp(-1, 0, 1, 8));
+        }
+
+        LinearLayout ok = u.picture(drops ? "หยอดแล้ว" : "กินแล้ว", u.light ? Ui.GREEN : Ui.PALE, u.light ? 0xFFFFFFFF : Ui.GREEN, R.drawable.ic_tick, 96);
+        ok.setOnClickListener(v -> {
+            if (SystemClock.elapsedRealtime() - since < 1200) return; // a finger that was already on its way
+            Ui.buzz(this, 120);
+            finish();
+            if (!test) Reminders.confirm(this, i, day);
+            ReminderService.acknowledge(round);
+            Voice.hint("เก่งมาก บันทึกแล้ว");
+        });
+        r.addView(ok, u.lp(-1, u.dp(138), 0, 14));
+
+        Store.Person p = helper();
+        if (p != null) {
+            LinearLayout ask = u.picture("ไม่แน่ใจ โทรหา " + p.name, u.card, u.ink, R.drawable.ic_question, 46, R.drawable.ic_phone, 46);
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(u.dp(72), u.dp(72));
+            q.leftMargin = u.dp(20);
+            ask.addView((View) u.face(p.i), q);
+            ask.setOnClickListener(v -> {
+                if (SystemClock.elapsedRealtime() - since < 1200) return;
+                Ui.buzz(this, 80);
+                if (!Dialer.call(this, p.number)) Voice.say("โทรไม่ได้", android.media.AudioAttributes.USAGE_ALARM);
+            });
+            r.addView(ask, u.lp(-1, u.dp(96), 0, 14));
+        }
         Ui.setRoot(this, r, u.bg);
+    }
+
+    /** The person of the first page, or else the first who can be called. */
+    private Store.Person helper() {
+        Store.Person any = null;
+        for (int k = 0; k < Store.PEOPLE; k++) {
+            Store.Person p = Store.get(this).person(k);
+            if (!p.callable()) continue;
+            if (!p.more) return p;
+            if (any == null) any = p;
+        }
+        return any;
     }
 }

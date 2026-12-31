@@ -20,7 +20,7 @@ import javax.crypto.spec.PBEKeySpec;
 
 /** All settings live in app-private storage on this phone only. */
 final class Store {
-    static final int PEOPLE = 4, REMINDERS = 4;
+    static final int PEOPLE = 4, REMINDERS = Reminders.COUNT;
     private static Store me;
     final Context c;
     final SharedPreferences p;
@@ -91,7 +91,22 @@ final class Store {
 
     /** Square, small copy. Re-encoding also drops EXIF data such as location. */
     Runnable importPhoto(int i, Uri u) throws IOException {
-        Bitmap src = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), u), (d, info, s) -> {
+        String name = writePhoto(i, square(u));
+        return () -> publish(p.edit().putString("pic" + i, name));
+    }
+
+    /** The pills of one time of day. */
+    void importMedPhoto(int i, Uri u) throws IOException {
+        File tmp = new File(c.getFilesDir(), "medphoto" + i + ".tmp");
+        try (FileOutputStream o = new FileOutputStream(tmp)) {
+            if (!square(u).compress(Bitmap.CompressFormat.JPEG, 88, o)) throw new IOException("compress");
+            o.getFD().sync();
+        }
+        if (!tmp.renameTo(medPhoto(i))) throw new IOException("rename");
+    }
+
+    private Bitmap square(Uri u) throws IOException {
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), u), (d, info, s) -> {
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();
             float k = 480f / Math.min(w, h);
             int tw = Math.max(480, Math.round(w * k)), th = Math.max(480, Math.round(h * k));
@@ -100,8 +115,6 @@ final class Store {
             d.setCrop(new Rect(x, y, x + 480, y + 480));
             d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
         });
-        String name = writePhoto(i, src);
-        return () -> publish(p.edit().putString("pic" + i, name));
     }
 
     private String writePhoto(int i, Bitmap src) throws IOException {
@@ -188,7 +201,8 @@ final class Store {
         return () -> publish(e);
     }
 
-    File voiceFile(int i) { return new File(c.getFilesDir(), "voice" + i); }
+    File voiceFile(int i) { return new File(c.getFilesDir(), "medvoice" + i); }
+    File medPhoto(int i) { return new File(c.getFilesDir(), "medphoto" + i + ".jpg"); }
 
     void importVoice(int i, Uri u) throws IOException {
         File tmp = new File(c.getFilesDir(), "voice" + i + ".tmp");

@@ -6,8 +6,8 @@ android {
         applicationId 'com.tas.seniorphone'
         minSdk 29
         targetSdk 33
-        versionCode 5
-        versionName '0.3.2'
+        versionCode 6
+        versionName '0.4.0'
     }
     buildTypes {
         release { minifyEnabled false }

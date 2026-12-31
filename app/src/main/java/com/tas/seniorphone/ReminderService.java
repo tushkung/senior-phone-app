@@ -21,6 +21,7 @@ public class ReminderService extends Service {
     private static final AudioAttributes ALARM = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     private static ReminderService me;
     private final Handler h = new Handler(Looper.getMainLooper());
+    private static final int TEST = 1000; // added to the number of a trial run
     private final ArrayDeque<Integer> waiting = new ArrayDeque<>();
     private MediaPlayer mp;
     private int which = -1, left, lastStart;
@@ -54,8 +55,8 @@ public class ReminderService extends Service {
     /** A call arrived: everything not yet acknowledged comes back five minutes later. */
     static void deferForCall(Context c) {
         if (me == null) return;
-        if (me.which >= 0) Reminders.later(c, me.which);
-        for (int i : me.waiting) Reminders.later(c, i);
+        if (me.which >= 0 && me.which < TEST) Reminders.later(c, me.which);
+        for (int i : me.waiting) if (i < TEST) Reminders.later(c, i);
         me.waiting.clear();
         me.quiet();
         me.which = -1;
@@ -69,17 +70,20 @@ public class ReminderService extends Service {
     @Override public int onStartCommand(Intent in, int flags, int id) {
         lastStart = id;
         int i = in == null ? -1 : in.getIntExtra("i", -1);
-        boolean wanted = i >= 0 && Reminders.on(this, i), call = CallHub.busy();
+        boolean test = i >= 0 && in.getBooleanExtra("test", false), call = CallHub.busy();
+        boolean wanted = i >= 0 && (test || Reminders.on(this, i) && (in.getBooleanExtra("later", false) ? Reminders.unanswered(this, i) : Reminders.open(this, i)));
         if (which < 0) foreground(Math.max(i, 0), false); // required after startForegroundService; next() opens the page with its own round
-        if (i >= 0) Reminders.schedule(this, i);
-        if (wanted && call) Reminders.later(this, i);
-        else if (wanted && which != i && !waiting.contains(i)) waiting.add(i);
+        if (i >= 0 && !test) Reminders.schedule(this, i);
+        int job = test ? i + TEST : i;
+        if (wanted && call) { if (!test) Reminders.later(this, i); }
+        else if (wanted && which != job && !waiting.contains(job)) waiting.add(job);
         if (which < 0) next();
         return START_NOT_STICKY;
     }
 
-    private void foreground(int i, boolean full) {
-        PendingIntent open = PendingIntent.getActivity(this, 60 + i, page(i), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    private void foreground(int job, boolean full) {
+        int i = job % TEST;
+        PendingIntent open = PendingIntent.getActivity(this, 60 + i, page(job), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = new Notification.Builder(this, full ? "reminder" : "ongoing").setSmallIcon(R.drawable.ic_phone)
             .setContentTitle(Reminders.text(this, i)).setContentIntent(open).setCategory(Notification.CATEGORY_ALARM).setOngoing(true);
         if (full) b.setFullScreenIntent(open, true);
@@ -87,7 +91,7 @@ public class ReminderService extends Service {
         startForeground(full ? 10 : 9, b.build());
     }
 
-    private Intent page(int i) { return new Intent(this, ReminderActivity.class).putExtra("i", i).putExtra("round", round).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
+    private Intent page(int i) { return new Intent(this, ReminderActivity.class).putExtra("i", i % TEST).putExtra("test", i >= TEST).putExtra("day", Reminders.day(this, i % TEST)).putExtra("round", round).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
 
     private void quiet() {
         h.removeCallbacksAndMessages(null);
@@ -112,25 +116,30 @@ public class ReminderService extends Service {
 
     private void playOnce() {
         if (which < 0 || CallHub.busy()) return;
-        if (left-- <= 0) { next(); return; } // the page stays on screen until it is pressed
+        if (left-- <= 0) { if (which < TEST) Reminders.gaveUp(this, which); next(); return; } // the page stays on screen until it is pressed
         Ui.buzz(this, 500);
         sound();
     }
 
     private void sound() {
         release();
-        boolean recorded = !badFile && Store.get(this).voiceFile(which).exists();
+        int i = which % TEST;
+        boolean repeat = which < TEST && Reminders.tries(this, i) > 0; // a recording says "take it", which must not be repeated
+        boolean recorded = !repeat && !badFile && Store.get(this).voiceFile(i).exists();
         if (!recorded && Voice.ready()) {
-            Voice.say(Reminders.text(this, which), AudioAttributes.USAGE_ALARM);
-            h.postDelayed(play, Voice.longest(Reminders.text(this, which)) + 8_000); // after the voice had its chance to fail
+            String said = repeat ? Reminders.again(i) : Reminders.text(this, i);
+            Voice.say(said, AudioAttributes.USAGE_ALARM);
+            App.trace(repeat ? "again" : "first");
+            h.postDelayed(play, Voice.longest(said) + 8_000); // after the voice had its chance to fail
             return;
         }
-        if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(which)))) return;
+        if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(i)))) return;
         Uri tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         if (tone == null || !start(tone)) h.postDelayed(play, 15_000);
     }
 
     private boolean start(Uri u) {
+        boolean recordedNow = "file".equals(u.getScheme());
         mp = new MediaPlayer();
         try {
             mp.setAudioAttributes(ALARM);
@@ -140,7 +149,7 @@ public class ReminderService extends Service {
             mp.setOnCompletionListener(x -> { if (x == mp) h.postDelayed(play, 10_000); });
             mp.setOnErrorListener((x, w, e) -> {
                 if (x != mp) return true;
-                if (!badFile && Store.get(this).voiceFile(which).exists()) { badFile = true; sound(); } // broken recording: Thai voice or tone now
+                if (!badFile && recordedNow) { badFile = true; sound(); } // broken recording: Thai voice or tone now
                 else { release(); h.postDelayed(play, 5_000); }
                 return true;
             });
