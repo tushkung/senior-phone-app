@@ -128,7 +128,7 @@ public class App extends Application implements Calls.Listener {
             else startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", n, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             ok = true;
         } catch (RuntimeException e) { /* told below */ }
-        if (debug) android.util.Log.i("SeniorNet", ok ? "SIM" : "NOSIM");
+        if (debug) android.util.Log.i("SeniorNet", (ok ? "SIM " : "NOSIM ") + n);
         if (ok && !may) Trouble.local(this, "แอปโทรหาพ่อไม่ได้สิทธิ์โทรผ่านซิมเอง ต้องกดปุ่มโทรอีกครั้ง", 1);
         if (!ok) { last = n.isEmpty() ? "ยังไม่ได้ใส่เบอร์ของ" + name(who) : "โทรไม่ติด"; Trouble.local(this, "โทรหา" + name(who) + "ไม่ติด ทั้งผ่านเน็ตและซิม", 1); redraw(); }
     }

@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
         card.setPadding(k.dp(20), k.dp(20), k.dp(20), k.dp(16));
         boolean main = Trouble.main(app), two = app.second();
         java.util.List<Object[]> bad = main ? Trouble.open(app) : java.util.Collections.emptyList();
-        card.addView(k.face(bad.isEmpty() ? 240 : 170)); // the card with the problem needs the room
+        card.addView(k.face(bad.isEmpty() ? 240 : two ? 100 : 150)); // the card with the problem needs the room
         card.setOnClickListener(v -> call(App.DAD));
         card.setContentDescription("รูป" + app.dad());
         long seen = app.p.getLong("seen", 0);
@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         middle.setFillViewport(true);
         LinearLayout in = k.col(0);
         in.setGravity(Gravity.CENTER);
-        in.setPadding(0, k.dp(10), 0, k.dp(10));
+        in.setPadding(0, k.dp(6), 0, k.dp(6));
         if (!bad.isEmpty()) in.addView(problem(bad), k.wide(0));
         else if (seen == 0) {
             TextView note = k.text("กำลังติดต่อเครื่องของ" + app.dad() + "ครั้งแรก", 17, 0xFF92400E, true);
@@ -221,7 +221,7 @@ public class MainActivity extends Activity {
         r.addView(k.face(80, who));
         r.addView(k.button("เลือกรูปคนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, () -> { keep(); pick(who); }), k.wide(8));
         boolean on = app.link(who) != null, mine = app.p.getBoolean("host2", false);
-        r.addView(k.text(on ? mine ? "โทรผ่านเน็ต: มีรหัสแล้ว อีกเครื่องต้องวางรหัสนี้ด้วย" : "โทรผ่านเน็ต: เชื่อมแล้ว"
+        r.addView(k.text(on ? mine ? "โทรผ่านเน็ต: มีรหัสแล้ว อีกเครื่องต้องวางรหัสนี้ด้วย ถ้าจะเปลี่ยนเป็นคนอื่น ให้ลบคนนี้ก่อน" : "โทรผ่านเน็ต: เชื่อมแล้ว ถ้าจะเปลี่ยนเป็นคนอื่น ให้ลบคนนี้ก่อน"
             : "ใส่แค่ชื่อกับเบอร์ก็โทรผ่านซิมได้ ถ้าอยากโทรผ่านเน็ต ให้เครื่องหนึ่งส่งรหัส อีกเครื่องวางรหัส", 15, Kit.SOFT, false), k.wide(12));
         if (!on || mine) r.addView(k.button(on ? "ส่งรหัสให้คนที่สองอีกครั้ง" : "ส่งรหัสให้คนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, this::share), k.wide(8));
         if (!on) r.addView(k.button("วางรหัสจากคนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, this::pasteSecond), k.wide(8));

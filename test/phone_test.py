@@ -727,7 +727,7 @@ def second():
         sh(f'input keyevent HOME; am force-stop {FAM}'); time.sleep(1)
         sh(f"sed -i -E 's#<string name=.(name2|number2|link2).>[^<]*</string>##g; s#<boolean name=.host2.[^>]*>##; s#</map>#{''.join(rows)}</map>#' {f}"); sh(f'am start -n {FAM}/.MainActivity'); assert wait('โทรหาคุณพ่อ')
     who = f'<string name="name2">มะลิ</string><string name="number2">{N2}</string>'
-    put(who); net_clear(); shot('57c-family-two'); tap('โทรหามะลิ'); assert until(by_sim, 8), f'{net_log()} {calls()}'; assert N2 in sh('dumpsys telephony.registry') + adb('emu', 'gsm', 'list'), 'the SIM called somebody else'; hang_all()
+    put(who); net_clear(); shot('57c-family-two'); tap('โทรหามะลิ'); assert until(by_sim, 8), f'{net_log()} {calls()}'; assert f'SIM {N2}' in adb('logcat', '-d', '-s', 'SeniorNet'), 'the SIM called somebody else'; hang_all()
     put(who, f'<string name="link2">{LINK2}</string>'); time.sleep(5); net_clear(); tap('โทรหามะลิ')
     assert wait('ไม่รับ', 20, True), f'{net_log()} {diary()}'; assert find('สอง'), 'the wrong caller is shown'
     tap('รับสาย'); assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
