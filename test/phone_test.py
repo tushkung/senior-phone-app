@@ -479,7 +479,7 @@ check('battery bar follows level and plug', battery)
 
 def battery_voice():
     """Low: said again and again until it is plugged in (a minute lasts a second here), the family is told once for each level."""
-    said = lambda n: diary().split('app start')[-1].count(f'battery said {n}\n')
+    said = lambda n: len(re.findall(rf'battery said {n}\b', diary().split('app start')[-1]))
     def ask(): sh(f'am broadcast -n {PKG}/.BootReceiver -a battery'); time.sleep(1)
     sh('dumpsys battery set level 60; dumpsys battery set ac 0; dumpsys battery set usb 0; dumpsys battery set wireless 0; dumpsys battery set status 3')
     try:
