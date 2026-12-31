@@ -529,7 +529,7 @@ public class CareActivity extends Activity {
         title("โทรผ่านเน็ต", R.drawable.ic_phone, HUE[FAMILY], 20);
         boolean on2 = NetLink.linked(this, i);
         text(on2 ? "เชื่อมแล้ว โทรผ่านเน็ตก่อน ถ้าไม่ติดจะโทรผ่านซิมเอง  " + (NetLink.online() ? "ตอนนี้ต่อเน็ตอยู่" : "ตอนนี้ยังไม่ต่อเน็ต") : "ให้คนนี้ลงแอปครอบครัวในมือถือ Android แล้วส่งรหัสเชื่อมให้ รหัสเหมือนกุญแจ อย่าส่งให้คนอื่น", 16, false);
-        if (on2) check("ส่งแจ้งปัญหาของเครื่องนี้ไปที่คนนี้ (เลือกได้คนเดียว)", Trouble.to(this) == i, v -> { if (v) s.p.edit().putInt("main", i).apply(); page(); });
+        if (on2) check("ส่งแจ้งปัญหาของเครื่องนี้ไปที่คนนี้ (เลือกได้คนเดียว)", Trouble.to(this) == i, yes -> { if (yes) s.p.edit().putInt("main", i).apply(); page(); });
         EditText own = field("เบอร์ของเครื่องนี้ ใส่ไปกับรหัส เพื่อให้โทรผ่านซิมแทนได้", s.p.getString("ownNumber", ""), InputType.TYPE_CLASS_PHONE);
         if (!p.callable()) text("บันทึกชื่อและเบอร์ก่อน", 16, false);
         else button(on2 ? "ส่งรหัสเชื่อมอีกครั้ง" : "สร้างและส่งรหัสเชื่อม", () -> {
