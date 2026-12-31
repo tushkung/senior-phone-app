@@ -59,6 +59,33 @@ public class LinkService extends Service {
         return out;
     }
 
+    private static LinkService me;
+
+    /** Android wants a line while the app listens. It stays off the lock screen, and tells the one who looks after the phones how his phone is. */
+    private static Notification.Builder quiet(Context c) {
+        App a = App.me;
+        String title = "รอรับสายจาก" + a.dad(), text = "";
+        long seen = a.p.getLong("seen", 0);
+        int bat = a.p.getInt("battery", -1);
+        boolean plug = a.p.getBoolean("charging", false);
+        if (Trouble.main(a) && seen > 0) {
+            text = "ติดต่อได้ล่าสุด " + Trouble.time(seen);
+            if (a.p.getBoolean("lost", false)) { title = "ขาดการติดต่อกับเครื่อง" + a.dad(); text = "ล่าสุด " + Trouble.time(seen); }
+            else if (bat >= 0 && bat <= 20 && !plug) { title = a.dad() + " แบตใกล้หมด"; text = "เหลือ " + bat + "% ยังไม่ได้ชาร์จ  " + text; }
+            else if (bat >= 0) title = a.dad() + " แบต " + bat + "%" + (plug ? " กำลังชาร์จ" : "");
+        }
+        Notification.Builder b = new Notification.Builder(c, "link").setSmallIcon(R.drawable.ic_phone).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_SECRET).setContentTitle(title).setContentIntent(open(c, MainActivity.class, 1));
+        if (!text.isEmpty()) b.setContentText(text);
+        Bitmap face = face(App.DAD);
+        return face == null ? b : b.setLargeIcon(face);
+    }
+
+    /** The words of the line changed. */
+    static void words() {
+        if (me != null && (Calls.get() == null || Calls.get().state() == Calls.State.IDLE)) me.getSystemService(NotificationManager.class).notify(1, quiet(me).build());
+    }
+
     static void missed(Context c, int who) {
         c.getSystemService(NotificationManager.class).notify(3, new Notification.Builder(c, "missed").setSmallIcon(R.drawable.ic_phone).setContentTitle("ไม่ได้รับสายจาก" + App.me.name(who))
             .setContentText("แตะเพื่อโทรกลับ").setLargeIcon(face(who)).setAutoCancel(true).setContentIntent(open(c, MainActivity.class, 3)).build());
@@ -71,12 +98,13 @@ public class LinkService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent in, int flags, int id) {
+        me = this;
         Calls k = Calls.get();
         Calls.State s = k == null ? Calls.State.IDLE : k.state();
         boolean ringing = s == Calls.State.RINGING_HERE, busy = s != Calls.State.IDLE && !ringing;
-        Notification.Builder b = new Notification.Builder(this, ringing ? "incoming" : "link").setSmallIcon(R.drawable.ic_phone).setOngoing(true)
-            .setContentTitle(ringing ? App.me.name(k.peer()) + "โทรมา" : busy ? "กำลังคุยกับ" + App.me.name(k.peer()) : "รอรับสายจาก" + App.me.dad())
-            .setContentIntent(open(this, s == Calls.State.IDLE ? MainActivity.class : CallActivity.class, s == Calls.State.IDLE ? 1 : 2));
+        Notification.Builder b = s == Calls.State.IDLE ? quiet(this) : new Notification.Builder(this, ringing ? "incoming" : "link").setVisibility(Notification.VISIBILITY_PUBLIC).setSmallIcon(R.drawable.ic_phone).setOngoing(true)
+            .setContentTitle(ringing ? App.me.name(k.peer()) + "โทรมา" : busy ? "กำลังคุยกับ" + App.me.name(k.peer()) : "")
+            .setContentIntent(open(this, CallActivity.class, 2));
         if (ringing) {
             b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open(this, CallActivity.class, 2), true);
             PendingIntent no = PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -97,7 +125,7 @@ public class LinkService extends Service {
             if (Build.VERSION.SDK_INT >= 30) startForeground(1, b.build(), busy && App.me.mic() ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE);
             else startForeground(1, b.build());
         } catch (RuntimeException e) { startForeground(1, b.build()); }
-        if (s == Calls.State.IDLE && k != null && !k.linked(App.DAD) && !k.linked(App.SECOND)) { ring(false); sound(false); stopSelf(id); return START_NOT_STICKY; }
+        if (s == Calls.State.IDLE && k != null && !k.linked(App.DAD) && !k.linked(App.SECOND)) { me = null; ring(false); sound(false); stopSelf(id); return START_NOT_STICKY; }
         nm.cancel(ringing ? 3 : -1);
         ring(ringing);
         sound(busy);
@@ -132,5 +160,5 @@ public class LinkService extends Service {
         }
     }
 
-    @Override public void onDestroy() { ring(false); sound(false); super.onDestroy(); }
+    @Override public void onDestroy() { me = null; ring(false); sound(false); super.onDestroy(); }
 }

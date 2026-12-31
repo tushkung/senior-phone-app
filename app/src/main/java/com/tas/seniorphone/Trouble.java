@@ -60,6 +60,7 @@ final class Trouble {
 
     /** Every quarter of an hour: does the phone still have what it needs? */
     static void look(Context c) {
+        App.look();
         if (to(c) < 0) return;
         for (String s : CareActivity.problems(c)) tell(c, "เครื่องคุณพ่อ: " + s, 12);
         send(c);

@@ -11,6 +11,8 @@ import android.os.BatteryManager;
 import java.util.Calendar;
 
 public class App extends Application {
+    static final int LOW = 20;
+    private static App me;
     static int battery = -1;
     static boolean charging;
     private int warned = 101;
@@ -20,6 +22,7 @@ public class App extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        me = this;
         Diary.open(this);
         Diary.add("app start");
         debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
@@ -62,17 +65,39 @@ public class App extends Application {
             if (battery >= 100 && !full) { full = true; if (day()) say("แบตเต็มแล้ว"); }
             return;
         }
-        int step = battery <= 5 ? 5 : battery <= 10 ? 10 : battery <= 20 ? 20 : 101;
-        if (step >= warned) return;
-        warned = step;
-        Diary.add("battery low " + battery + "%");
-        Trouble.tell(this, "เครื่องคุณพ่อแบตเหลือ " + battery + "% ยังไม่ได้ชาร์จ", 1);
-        if (step == 5 || day()) say(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : "แบตใกล้หมด ช่วยเสียบสายชาร์จด้วย");
+        low();
     }
+
+    private long toldAt; // when the low battery was last spoken of; 0: this level not yet
+
+    /** Asked at every change of the battery and every quarter of an hour. */
+    static void look() { if (me != null) me.low(); }
+
+    private void low() {
+        if (charging || battery < 0 || battery > LOW) return;
+        int step = battery <= 5 ? 5 : battery <= 10 ? 10 : LOW;
+        boolean fresh = step < warned;
+        if (fresh) {
+            warned = step;
+            toldAt = 0;
+            Diary.add("battery low " + battery + "%");
+            Trouble.tell(this, "เครื่องคุณพ่อแบตเหลือ " + battery + "% ยังไม่ได้ชาร์จ", 1); // the family hears of each level once
+        }
+        // By day again and again until it is plugged in, more often when less is left. At night only the last level, once; the rest waits for the morning.
+        long now = android.os.SystemClock.elapsedRealtime(), every = minutes(step == 5 ? 15 : step == 10 ? 30 : 60);
+        if (day() ? toldAt != 0 && now - toldAt < every - every / 8 : step != 5 || !fresh) return; // the clock that asks is not exact
+        if (!Store.get(this).speakBattery()) return;
+        if (CallHub.busy() || ReminderService.active()) { h.removeCallbacks(again); h.postDelayed(again, 60_000); return; }
+        toldAt = now;
+        Diary.add("battery said " + step);
+        Voice.notice(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : step == 10 ? "แบตเหลือน้อยแล้ว เสียบสายชาร์จด้วย" : "แบตใกล้หมด เสียบสายชาร์จด้วย");
+    }
+    private final Runnable again = this::low;
+    private long minutes(int m) { return m * (debug && Store.get(this).p.getBoolean("pretendFast", false) ? 1000L : 60_000L); }
 
     /** Plugging in is answered at any hour, because the phone is often charged at bedtime. */
     private void plugged() {
-        if (charging) warned = 101; // only once settled, so a loose plug does not repeat the low warning
+        if (charging) { warned = 101; toldAt = 0; } // only once settled, so a loose plug does not repeat the low warning
         if (charging == toldPlug) return;
         toldPlug = charging;
         Diary.add((charging ? "plugged in " : "unplugged ") + battery + "%");
@@ -87,5 +112,9 @@ public class App extends Application {
     /** From 21:00 to 07:00. */
     static boolean night(Context c) { return !day() || debug && Store.get(c).p.getBoolean("pretendNight", false); }
 
-    private static boolean day() { int t = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); return t >= 7 && t < 21; }
+    private static boolean day() {
+        if (debug && me.pretend("pretendDay")) return true;
+        int t = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); return t >= 7 && t < 21;
+    }
+    private boolean pretend(String k) { return Store.get(this).p.getBoolean(k, false); }
 }

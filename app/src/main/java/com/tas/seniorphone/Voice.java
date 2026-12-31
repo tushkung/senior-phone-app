@@ -124,6 +124,20 @@ final class Voice {
     /** General hints never talk over a call or a medicine reminder. */
     static void hint(String text) { if (!CallHub.busy() && !ReminderService.active()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY); }
 
+    /** One soft note first, so that the words are not missed. It is not the bell of the medicine and not the ringtone. */
+    static void notice(String text) {
+        if (!ready()) { chime(); return; }
+        try { // the phone may be asleep: the words must not break off
+            app.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "senior:notice").acquire(12_000);
+        } catch (RuntimeException e) { /* it speaks when it wakes up */ }
+        try {
+            android.media.ToneGenerator t = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 55);
+            t.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 250);
+            MAIN.postDelayed(t::release, 600);
+        } catch (RuntimeException e) { /* the words follow all the same */ }
+        MAIN.postDelayed(() -> hint(text), 750);
+    }
+
     static void stop() {
         now = "";
         after = null;

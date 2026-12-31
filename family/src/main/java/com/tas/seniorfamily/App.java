@@ -139,6 +139,7 @@ public class App extends Application implements Calls.Listener {
         if (peer != DAD) return;
         Trouble.back(this);
         p.edit().putBoolean("main", j.optBoolean("main")).putInt("battery", j.optInt("battery", -1)).putBoolean("charging", j.optBoolean("charging")).putLong("seen", System.currentTimeMillis()).apply();
+        LinkService.words();
         redraw();
     }
 

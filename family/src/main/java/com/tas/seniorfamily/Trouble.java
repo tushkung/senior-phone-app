@@ -119,6 +119,7 @@ final class Trouble {
         if (main(a) && Calls.get().online() && seen > 0 && seen < asked && System.currentTimeMillis() - seen > SILENT && (!a.p.getBoolean("lost", false) || System.currentTimeMillis() - a.p.getLong("lostTold", 0) > AGAIN)) {
             for (Object[] x : open(a)) if (((String) x[1]).contains(LOST)) seen(a, (String) x[1]);
             a.p.edit().putBoolean("lost", true).putLong("lostTold", System.currentTimeMillis()).apply();
+            LinkService.words();
             show(a, "เครื่อง" + a.dad() + LOST + " " + time(seen) + " อาจแบตหมด ปิดเครื่อง หรือเน็ตบ้านหลุด ลองโทรผ่านซิมดูก่อน", System.currentTimeMillis());
         }
         a.p.edit().putLong("probe", Calls.get().online() ? System.currentTimeMillis() : 0).apply();
