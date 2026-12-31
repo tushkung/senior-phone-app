@@ -10,7 +10,11 @@ import com.tas.seniornet.Calls;
 
 /** Telecom asks here for each internet call. */
 public class NetConnectionService extends ConnectionService {
-    private static String id(ConnectionRequest r) { return r.getExtras() == null ? "?" : r.getExtras().getString("call", "?"); }
+    /** Telecom hands the extras of an incoming call over as they were given: one level deeper. */
+    private static String id(ConnectionRequest r) {
+        android.os.Bundle x = r.getExtras(), in = x == null ? null : x.getBundle(TelecomManager.EXTRA_INCOMING_CALL_EXTRAS);
+        return x == null ? "?" : x.getString("call", in == null ? "?" : in.getString("call", "?"));
+    }
     private static int peer(ConnectionRequest r) { return r.getExtras() == null ? -1 : r.getExtras().getInt("peer", -1); }
 
     @Override public Connection onCreateOutgoingConnection(PhoneAccountHandle a, ConnectionRequest r) {
@@ -32,7 +36,7 @@ public class NetConnectionService extends ConnectionService {
     @Override public void onCreateOutgoingConnectionFailed(PhoneAccountHandle a, ConnectionRequest r) { int i = peer(r); if (i >= 0) NetLink.refused(i); }
 
     @Override public Connection onCreateIncomingConnection(PhoneAccountHandle a, ConnectionRequest r) {
-        if (Calls.get() == null || Calls.get().state() != Calls.State.RINGING_HERE || !Calls.get().id().equals(id(r))) return Connection.createFailedConnection(new DisconnectCause(DisconnectCause.MISSED));
+        if (Calls.get() == null || Calls.get().state() != Calls.State.RINGING_HERE || !Calls.get().id().equals(id(r))) { Diary.add("net incoming is over"); return Connection.createFailedConnection(new DisconnectCause(DisconnectCause.MISSED)); }
         NetConnection c = new NetConnection(id(r));
         c.setAddress(android.net.Uri.fromParts("tel", Store.get(this).person(Calls.get().peer()).number, null), TelecomManager.PRESENTATION_ALLOWED);
         c.setRinging();
