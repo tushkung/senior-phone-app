@@ -150,9 +150,10 @@ final class Reminders {
         boolean timing = on != on(c, i) || minute != minute(c, i);
         SharedPreferences.Editor e = p(c).edit();
         e.putBoolean("medOn" + i, on).putInt("medAt" + i, minute).putString("medText" + i, own.trim());
-        if (timing) { e.putLong("medSince" + i, System.currentTimeMillis()); Diary.add("med " + i + (on ? " set to " + clock(minute) : " switched off")); }
-        e.commit();
+        if (timing) e.putLong("medSince" + i, System.currentTimeMillis());
+        boolean ok = e.commit();
         if (timing) {
+            Diary.add("med " + i + (on ? " set to " + clock(minute) : " switched off") + (ok ? "" : " NOT STORED"));
             cancelLater(c, i);
             boolean passed = clockAt(minute, 0) <= System.currentTimeMillis();
             if (!(day(c, i) == today() && state(c, i) == DONE)) { settle(c, i); put(c, i, passed ? today() : 0, SKIPPED, 0); } // a time that passed today starts tomorrow

@@ -61,7 +61,7 @@ final class Report {
         StringBuilder b = new StringBuilder("light " + s.lightTheme() + "  hold " + s.holdMs() + "ms  auto speaker " + s.autoSpeaker() + "  say caller " + s.speakCaller() + "  stay on " + s.stayOn() + "  1669 real " + s.real1669());
         for (int i = 0; i < Store.PEOPLE; i++) {
             Store.Person p = s.person(i);
-            b.append("\nperson ").append(i + 1).append(": on ").append(p.on).append("  callable ").append(p.callable()).append("  hold ").append(p.hold).append("  second page ").append(p.more).append("  photo ").append(s.photo(i) != null);
+            b.append("\nperson ").append(i + 1).append(": on ").append(p.on).append("  callable ").append(p.callable()).append("  hold ").append(p.hold).append("  second page ").append(p.more).append("  photo ").append(s.hasPhoto(i));
         }
         for (int i = 0; i < Reminders.COUNT; i++) if (Reminders.on(c, i))
             b.append("\nmed ").append(i).append(": ").append(Reminders.clock(Reminders.minute(c, i))).append("  day ").append(Reminders.day(c, i)).append("  state ").append(Reminders.state(c, i)).append("  tries ").append(Reminders.tries(c, i)).append("  recording ").append(s.voiceFile(i).exists());
@@ -76,12 +76,12 @@ final class Report {
         return b.toString();
     }
 
-    /** The caregiver may have typed a name or a number. */
+    /** The caregiver may have typed a name, a phone number or the PIN. It can not catch everything, so the page asks to read it first. */
     static String clean(Context c, String s) {
         for (int i = 0; i < Store.PEOPLE; i++) {
             String n = Store.get(c).person(i).name.trim();
             if (n.length() > 1) s = s.replace(n, "[คนที่ " + (i + 1) + "]");
         }
-        return s.replaceAll("\\+?\\d(?:[ .-]?\\d){7,}", "[เบอร์]");
+        return s.replaceAll("\\+?\\d(?:[ .-]?\\d){5,}", "[เลข]");
     }
 }

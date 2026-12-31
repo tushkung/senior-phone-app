@@ -439,13 +439,12 @@ public class CareActivity extends Activity {
 
     private void report() {
         head("รายงานปัญหา");
-        text("ติ๊กอาการที่เจอ แล้วกดคัดลอก นำไปวางในแชตกับ Claude", 16, false);
+        text("ติ๊กอาการที่เจอ แล้วกดสร้างรายงาน เพื่อคัดลอกไปวางในแชตกับ Claude", 16, false);
         List<CheckBox> ticks = new ArrayList<>();
         for (String x : Report.SIGNS) ticks.add(check(x, false, null));
         EditText own = field("เล่าเพิ่ม เช่น เกิดตอนกี่โมง กดอะไรอยู่", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        text("ในรายงานไม่มีชื่อ เบอร์ รูป ข้อความเตือนยา หรือรหัส แต่มีเวลาเตือนยา อ่านตรวจได้ด้านล่างก่อนส่ง แอปไม่ส่งข้อมูลไปไหนเอง", 15, false);
-        TextView[] seen = new TextView[1];
-        Consumer<Boolean> make = share -> {
+        text("อย่าพิมพ์ชื่อ เบอร์ ชื่อยา หรือรหัส", 15, false);
+        Runnable make = () -> {
             if (working) return;
             working = true;
             StringBuilder b = new StringBuilder();
@@ -456,17 +455,26 @@ public class CareActivity extends Activity {
                 runOnUiThread(() -> {
                     working = false;
                     if (isFinishing() || isDestroyed() || part != REPORT) return;
-                    seen[0].setText(t);
-                    if (share) { leave(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "ส่งรายงาน"), 0); return; }
-                    getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Senior Phone", t));
-                    toast("คัดลอกแล้ว นำไปวางในแชตกับ Claude ได้เลย");
+                    reportText(t);
                 });
             });
         };
-        strong("คัดลอกรายงาน", () -> make.accept(false));
-        button("ส่งไปเครื่องอื่น (LINE หรือแอปอื่น)", () -> make.accept(true));
-        seen[0] = text("", 13, false);
-        seen[0].setTextIsSelectable(true);
+        strong("สร้างรายงาน", make);
+    }
+
+    /** The second step: what will be copied is on the screen before it can be copied. */
+    private void reportText(String t) {
+        start(false);
+        Button back = button("‹  กลับ", this::page);
+        back.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(48)));
+        title("ตรวจแล้วคัดลอก", ICON[REPORT], HUE[REPORT], 24);
+        text("แอปไม่ได้ใส่ชื่อ เบอร์ รูป ข้อความเตือนยา หรือรหัส แต่มีเวลาเตือนยา อ่านดูว่าส่วนที่พิมพ์เองไม่มีข้อมูลส่วนตัว แอปไม่ส่งข้อมูลไปไหนเอง", 15, false);
+        strong("คัดลอกรายงาน", () -> {
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Senior Phone", t));
+            toast("คัดลอกแล้ว นำไปวางในแชตกับ Claude ได้เลย");
+        });
+        button("ส่งไปเครื่องอื่น (LINE หรือแอปอื่น)", () -> leave(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "ส่งรายงาน"), 0));
+        text(t, 13, false).setTextIsSelectable(true);
     }
 
     private void role(String r, String label) {

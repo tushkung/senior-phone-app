@@ -84,6 +84,8 @@ final class Store {
     /** The settings name the photo file, so name, number and photo always change together. "" means no photo. */
     private File photoFile(int i) { return new File(c.getFilesDir().getPath() + "/" + p.getString("pic" + i, "photo" + i + ".jpg")); }
 
+    boolean hasPhoto(int i) { return photoFile(i).isFile(); }
+
     synchronized Bitmap photo(int i) {
         if (photos[i] == null && photoFile(i).isFile()) photos[i] = BitmapFactory.decodeFile(photoFile(i).getPath());
         return photos[i];

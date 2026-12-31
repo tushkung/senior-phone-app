@@ -598,17 +598,17 @@ def report():
     if not find('รายงานปัญหา', True): sh('input swipe 360 1300 360 500 400')
     tap('รายงานปัญหา'); tap('สายเข้าไม่ขึ้น'); shot('35-report')
     for _ in range(6):
-        if find('คัดลอกรายงาน', True): break
+        if find('สร้างรายงาน', True): break
         sh('input swipe 360 1200 360 700 400')
     b = next([int(v) for v in re.findall(r'\d+', n.get('bounds'))] for n in nodes() if n.get('class') == 'android.widget.EditText')
     sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text call%s{STRANGER}%snow')
     if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
     for _ in range(6):
-        if find('คัดลอกรายงาน', True): break
+        if find('สร้างรายงาน', True): break
         sh('input swipe 360 1200 360 700 400')
-    tap('คัดลอกรายงาน'); time.sleep(4); sh('input swipe 360 1200 360 500 400'); time.sleep(1); shot('36-report-text')
+    tap('สร้างรายงาน'); tap('คัดลอกรายงาน'); time.sleep(4); shot('36-report-text')
     t = max((n.get('text', '') for n in nodes()), key=len)
-    for k in ('[อาการ]', '- สายเข้าไม่ขึ้น', 'call [เบอร์] now', '[เครื่อง]', 'person 1: on true', '[บันทึกเหตุการณ์ล่าสุด]', 'app start', 'med 1'): assert k in t, f'missing {k}: {t[:3000]}'
+    for k in ('[อาการ]', '- สายเข้าไม่ขึ้น', 'call [เลข] now', '[เครื่อง]', 'person 1: on true', '[บันทึกเหตุการณ์ล่าสุด]', 'app start', 'med 1'): assert k in t, f'missing {k}: {t[:3000]}'
     for k in (N1, N2, N3, N4, STRANGER, 'หนึ่ง', 'สอง', 'สาม', 'สี่', '135790', 'อ่านไม่ได้'): assert k not in t, f'gives away {k}'
     with open(f'{OUT}/report.txt', 'w') as f: f.write(t)
 check('the problem report helps and gives nobody away', report)

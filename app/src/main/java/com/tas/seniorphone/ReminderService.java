@@ -155,7 +155,8 @@ public class ReminderService extends Service {
         }
         if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(i)), RECORDING)) return;
         if (test) { h.postDelayed(play, 5_000); return; } // no voice to say that it is a trial: stay silent
-        rings = 3;
+        if (chimed && !asking) { h.postDelayed(play, 5_000); return; } // the voice failed after its bell: a second bell could mean a second dose
+        rings = 3; // three strokes without a pause are one signal
         if (!start(bell(), ALONE)) h.postDelayed(play, 15_000);
     }
 
