@@ -37,7 +37,7 @@
       <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
     </service>
     <service android:name=".ReminderService" android:exported="false"/>
-    <service android:name=".LinkService" android:exported="false"/>
+    <service android:name=".LinkService" android:exported="false" android:foregroundServiceType="microphone"/>
     <service android:name=".NetConnectionService" android:exported="true" android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
       <intent-filter><action android:name="android.telecom.ConnectionService"/></intent-filter>
     </service>

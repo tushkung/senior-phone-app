@@ -21,6 +21,7 @@ public class App extends Application implements Calls.Listener {
     static boolean debug;
     SharedPreferences p;
     Runnable ui; // the page in front
+    private long next;
     String last = ""; // how the last call ended, in words
 
     @Override public void onCreate() {
@@ -55,7 +56,12 @@ public class App extends Application implements Calls.Listener {
         Calls.get().peers(server, k == null ? Collections.emptyMap() : Collections.singletonMap(DAD, k));
         PendingIntent poke = PendingIntent.getBroadcast(this, 1, new Intent(this, Wake.class).setAction("link"), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager a = getSystemService(AlarmManager.class);
-        if (k == null) a.cancel(poke); else a.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 1_200_000, poke);
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (k == null) { a.cancel(poke); next = 0; }
+        else if (next <= now) { // opening the app often must not push the next look away
+            next = now + 1_200_000;
+            a.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next, poke);
+        }
         if (k == null) stopService(new Intent(this, LinkService.class)); else LinkService.show(this);
     }
 
@@ -82,22 +88,30 @@ public class App extends Application implements Calls.Listener {
         LinkService.show(this);
         redraw();
         if (!sim) return;
-        Trouble.local(this, "โทรหา" + dad() + "ผ่านเน็ตไม่ติด เปลี่ยนไปโทรผ่านซิมแล้ว", 1);
-        new android.os.Handler(getMainLooper()).postDelayed(this::sim, 800);
+        Trouble.local(this, "โทรหา" + dad() + "ผ่านเน็ตไม่ติด กำลังโทรผ่านซิมแทน", 1);
+        later.removeCallbacks(bySim);
+        later.postDelayed(bySim, 800);
     }
+
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable bySim = this::sim;
+    /** A new press: what was still to come from the last one is void. */
+    void fresh() { later.removeCallbacks(bySim); last = ""; }
 
     /** By SIM. It must work without another touch. */
     void sim() {
         if (Calls.get() != null && Calls.get().state() != Calls.State.IDLE) return;
+        later.removeCallbacks(bySim);
         String n = number();
-        boolean ok = false;
+        boolean ok = false, may = checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (!n.isEmpty()) try {
-            if (checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            if (may)
                 getSystemService(android.telecom.TelecomManager.class).placeCall(android.net.Uri.fromParts("tel", n, null), null);
             else startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", n, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             ok = true;
         } catch (RuntimeException e) { /* told below */ }
         if (debug) android.util.Log.i("SeniorNet", ok ? "SIM" : "NOSIM");
+        if (ok && !may) Trouble.local(this, "แอปโทรหาพ่อไม่ได้สิทธิ์โทรผ่านซิมเอง ต้องกดปุ่มโทรอีกครั้ง", 1);
         if (!ok) { last = n.isEmpty() ? "ยังไม่ได้ใส่เบอร์ของเครื่อง" + dad() : "โทรไม่ติด"; Trouble.local(this, "โทรหา" + dad() + "ไม่ติด ทั้งผ่านเน็ตและซิม", 1); redraw(); }
     }
 

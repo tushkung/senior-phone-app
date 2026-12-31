@@ -43,16 +43,23 @@ final class Trouble {
         if (now >= last && now - last < hours * 3_600_000L) return;
         a.p.edit().putLong("told " + text.hashCode(), now).apply();
         if (main(a)) { show(a, text, now); return; }
-        a.p.edit().putString("waiting", new SimpleDateFormat("HH:mm", Locale.US).format(new Date(now)) + " " + text).commit(); // the newest is enough
+        String all = a.p.getString("waiting", "");
+        if (all.split("\n").length < 10) a.p.edit().putString("waiting", (all.isEmpty() ? "" : all + "\n") + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(now)) + " " + text.replace('\n', ' ')).commit();
         send(a);
     }
 
     static void send(App a) {
-        String w = a.p.getString("waiting", "");
+        String all = a.p.getString("waiting", ""), w = all.split("\n")[0];
         if (w.isEmpty() || sending || Calls.get() == null || !Calls.get().online()) return;
         try {
             sending = true;
-            Calls.get().tell(App.DAD, new JSONObject().put("text", w), ok -> { sending = false; if (ok && w.equals(a.p.getString("waiting", ""))) a.p.edit().remove("waiting").apply(); });
+            Calls.get().tell(App.DAD, new JSONObject().put("text", w), ok -> {
+                sending = false;
+                if (!ok) return;
+                String now = a.p.getString("waiting", "");
+                if (now.startsWith(w)) a.p.edit().putString("waiting", now.length() > w.length() ? now.substring(w.length() + 1) : "").commit();
+                send(a);
+            });
         } catch (JSONException e) { sending = false; }
     }
 

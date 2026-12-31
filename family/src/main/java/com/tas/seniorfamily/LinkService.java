@@ -51,8 +51,8 @@ public class LinkService extends Service {
             .setContentIntent(open(this, s == Calls.State.IDLE ? MainActivity.class : CallActivity.class, s == Calls.State.IDLE ? 1 : 2));
         if (ringing) {
             b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open(this, CallActivity.class, 2), true);
-            b.addAction(new Notification.Action.Builder(null, "ไม่รับ", PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no").putExtra("call", k.id()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
-            b.addAction(new Notification.Action.Builder(null, "รับสาย", PendingIntent.getActivity(this, 5, new Intent(this, CallActivity.class).setAction("answer").putExtra("call", k.id()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            b.addAction(new Notification.Action.Builder(null, "ไม่รับ", PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            b.addAction(new Notification.Action.Builder(null, "รับสาย", PendingIntent.getActivity(this, 5, new Intent(this, CallActivity.class).setAction("answer").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
         }
         NotificationManager nm = getSystemService(NotificationManager.class);
         try {

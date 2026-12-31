@@ -82,6 +82,7 @@ public class CallActivity extends Activity {
         r.setPadding(k.dp(24), k.dp(40), k.dp(24), k.dp(28));
         boolean ring = s == Calls.State.RINGING_HERE;
         TextView who = k.text(App.me.dad() + (ring ? "โทรมา" : ""), 32, Kit.WHITE, true);
+        who.setGravity(Gravity.CENTER);
         line = k.text("", 19, 0xFFD5DDE4, false);
         line.setGravity(Gravity.CENTER);
         r.addView(who);
@@ -130,6 +131,7 @@ public class CallActivity extends Activity {
         TextView t = k.text(s, 16, Kit.WHITE, false);
         t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         t.setPadding(0, k.dp(8), 0, 0);
+        t.setGravity(Gravity.CENTER);
         l.addView(t);
         return l;
     }

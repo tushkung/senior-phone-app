@@ -47,9 +47,7 @@ final class NetLink implements Calls.Listener {
         }
         k.peers(server(app), all);
         poke(app, !all.isEmpty());
-        Intent s = new Intent(app, LinkService.class);
-        try { if (all.isEmpty()) app.stopService(s); else app.startForegroundService(s); }
-        catch (RuntimeException e) { Diary.add("link service refused " + e.getClass().getSimpleName()); } // started from the background: the next visit of the home page starts it
+        if (all.isEmpty()) app.stopService(new Intent(app, LinkService.class)); else LinkService.show(app);
     }
 
     static Map<Integer, Pair> links(Context c) {
@@ -78,9 +76,13 @@ final class NetLink implements Calls.Listener {
     static boolean online() { return Calls.get() != null && Calls.get().online(); }
 
     /** Now and then a look whether the connection still lives; it can die silently while the phone sleeps. */
+    private static long next;
     private static void poke(Context c, boolean on) {
         PendingIntent p = PendingIntent.getBroadcast(c, 900, new Intent(c, BootReceiver.class).setAction("link"), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager a = c.getSystemService(AlarmManager.class);
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (on && next > now) return; // already set; opening the app often must not push it away
+        next = on ? now + 900_000 : 0;
         if (on) a.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 900_000, p); else a.cancel(p);
     }
 
@@ -106,6 +108,7 @@ final class NetLink implements Calls.Listener {
             Bundle x = new Bundle(), own = new Bundle();
             x.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle());
             own.putInt("peer", p.i);
+            own.putInt("wish", wish);
             x.putBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS, own);
             t.placeCall(Uri.fromParts("tel", p.number, null), x);
             pending = android.os.SystemClock.elapsedRealtime() + 4000;
@@ -117,7 +120,7 @@ final class NetLink implements Calls.Listener {
     static boolean mic(Context c) { return c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
 
     /** Telecom would not make the outgoing call: the SIM takes over. */
-    static void refused(int peer) { Diary.add("net call refused by telecom"); sim(peer); }
+    static void refused(int peer, int asked) { Diary.add("net call refused by telecom"); if (asked == wish) sim(peer); }
 
     private static int wish; // one SIM call at most for each press; a newer press makes older ones void
     private static void sim(int peer) { sim(peer, 0, ++wish); }
@@ -150,15 +153,16 @@ final class NetLink implements Calls.Listener {
             own.putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, Uri.fromParts("tel", Store.get(app).person(peer).number, null));
             try { app.getSystemService(TelecomManager.class).addNewIncomingCall(handle(), x); }
             catch (RuntimeException e) { Diary.add("net incoming refused " + e.getClass().getSimpleName()); Calls.get().end(); }
-        } else if (s == Calls.State.TALKING && line != null) line.setActive();
+        } else if (s == Calls.State.TALKING) { if (line != null) line.setActive(); LinkService.show(app); }
     }
 
     @Override public void ended(int peer, Calls.End why, boolean incoming) {
         Diary.add("net ended " + why);
         NetConnection l = line;
         line = null;
+        LinkService.show(app);
         if (l != null) l.over(why);
-        if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED)) Trouble.tell(app, "คุณพ่อโทรหา " + Store.get(app).person(peer).name + " ผ่านเน็ตไม่ติด เปลี่ยนไปโทรผ่านซิมแล้ว", 1);
+        if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED)) Trouble.tell(app, "คุณพ่อโทรหา " + Store.get(app).person(peer).name + " ผ่านเน็ตไม่ติด กำลังโทรผ่านซิมแทน", 1);
         if (!incoming && (why == Calls.End.OFFLINE || why == Calls.End.NO_ANSWER || why == Calls.End.FAILED)) sim(peer);
     }
 

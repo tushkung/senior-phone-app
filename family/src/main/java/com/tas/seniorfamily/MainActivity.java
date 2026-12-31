@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
             card.addView(t, k.wide(14));
         }
         r.addView(card, k.wide(10));
-        TextView note = k.text(bad ? "แจ้งปัญหา " + Trouble.time(at) + "\n" + app.p.getString("trouble", "") : "", 17, 0xFF92400E, true);
+        TextView note = k.text(bad ? "แจ้งปัญหา " + Trouble.time(at) + "\n" + app.p.getString("trouble", "") : seen == 0 ? "กำลังติดต่อเครื่องของ" + app.dad() + "ครั้งแรก" : "", 17, 0xFF92400E, true);
         note.setGravity(Gravity.CENTER);
         r.addView(note, new LinearLayout.LayoutParams(-1, 0, 1));
         boolean busy = Calls.get() != null && Calls.get().state() != Calls.State.IDLE;
@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
     private void call() {
         if (SystemClock.elapsedRealtime() - pressed < 1500) return; // one call for a double tap
         pressed = SystemClock.elapsedRealtime();
-        app.last = "";
+        app.fresh();
         if (!app.mic() && !callWaits) { callWaits = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE}, 1); return; }
         callWaits = false;
         if (!App.debug && getSystemService(android.media.AudioManager.class).getMode() != android.media.AudioManager.MODE_NORMAL) { toast("กำลังใช้สายอื่นอยู่"); return; }

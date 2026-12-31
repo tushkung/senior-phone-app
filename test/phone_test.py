@@ -730,11 +730,21 @@ check('troubles of the elder phone reach the main phone', troubles)
 hang_all()
 
 
+def silence():
+    """The elder's phone was last heard two hours ago and did not answer the last question. (It is linked with another code here, so it can not.)"""
+    sh(f'input keyevent HOME; am force-stop {FAM}'); now = int(time.time() * 1000); f = f'/data/data/{FAM}/shared_prefs/family.xml'
+    sh(f"sed -i -E 's/SP1-[A-Z0-9-]+/{code()}/; s/(name=.seen. value=.)[0-9]+/\\1{now - 7200000}/; s/<long name=.probe.[^>]*>//; s#</map>#<long name=\"probe\" value=\"{now - 3600000}\" /></map>#' {f}")
+    assert pref2('probe') == str(now - 3600000) and pref2('seen') == str(now - 7200000), sh(f'cat {f}')
+    sh(f'am start -n {FAM}/.MainActivity'); time.sleep(6); sh(f'am broadcast -n {FAM}/.Wake -a link')
+    assert until(lambda: 'ขาดการติดต่อตั้งแต่' in sh('dumpsys notification --noredact'), 15), sh(f'cat {f}'); shot('60-family-silence')
+def pref2(k): return (re.search(rf'name="{k}" value="([^"]*)"', sh(f'cat /data/data/{FAM}/shared_prefs/family.xml')) or [0, None])[1]
+check('a silent elder phone is told to the main phone', silence)
+
+
 def family_by_sim():
     """The elder's phone does not answer over the internet: the family phone goes on by SIM without another touch."""
-    sh('input keyevent HOME'); sh(f'am force-stop {PKG}'); net_clear(); sh(f'am start -n {FAM}/.MainActivity'); time.sleep(2); sh(f'am force-stop {PKG}'); tap('โทรหาคุณพ่อ')
-    assert until(lambda: 'SIM' in net_log() or 'RINGING_THERE' in net_log(), 30), net_log()
-    if 'RINGING_THERE' in net_log(): print('NOTE Android started the home app again; checked by unit of the state only'); return
+    sh('input keyevent HOME'); net_clear(); sh(f'am start -n {FAM}/.MainActivity'); time.sleep(2); tap('โทรหาคุณพ่อ')
+    assert until(lambda: 'SIM' in net_log(), 30), net_log()
     assert until(by_sim, 10), f'{net_log()} {calls()}'
 check('family app goes on by SIM by itself', family_by_sim)
 hang_all()

@@ -31,7 +31,7 @@ public final class Calls {
     public interface Status { JSONObject now(int peer); }
 
     private static final long OLD = 20_000;
-    private static final int NO_RING = 14_000, NO_ANSWER = 35_000, NO_SOUND = 20_000;
+    private static final int NO_RING = 14_000, ARRIVE = 12_000 /* a call that arrives later never rings, for by then the caller goes on by SIM */, NO_ANSWER = 35_000, NO_SOUND = 20_000;
     private static Calls me;
     private final Context c;
     private final boolean elder;
@@ -123,7 +123,9 @@ public final class Calls {
     /** Asks the other phone how it is. */
     public void ask(int i) { if (peers.containsKey(i)) post(i, "how", asked = UUID.randomUUID().toString(), null); }
 
+    private long madeAt;
     private void begin(int i, String id, boolean in) {
+        madeAt = mail.now(); // counted from the press, not from when the offer was ready
         peer = i;
         this.id = id;
         incoming = in;
@@ -183,7 +185,7 @@ public final class Calls {
         if (p == null) return;
         try {
             JSONObject j = more == null ? new JSONObject() : more;
-            j.put("t", kind).put("id", id).put("at", mail.now());
+            j.put("t", kind).put("id", id).put("at", kind.equals("call") ? madeAt : mail.now());
             if (sdp != null) j.put("sdp", sdp);
             String box = p.box(!elder);
             mail.send(box, p.seal(box, j.toString()), () -> !kind.equals("call") || id.equals(this.id), ok -> {
@@ -210,7 +212,7 @@ public final class Calls {
         boolean current = state != State.IDLE && from == peer && call.equals(id);
         switch (kind) {
             case "call":
-                if (age > OLD || seen.contains(call)) return; // an old call, or the same one again after a reconnect
+                if (at == 0 || mail.now() == 0 || age > ARRIVE || seen.contains(call)) return; // an old call, or the same one again after a reconnect
                 seen.addLast(call);
                 if (seen.size() > 50) seen.removeFirst();
                 boolean both = state != State.IDLE && from == peer && !incoming && state.ordinal() <= State.RINGING_THERE.ordinal();

@@ -23,7 +23,7 @@ public class NetConnectionService extends ConnectionService {
         Calls k = Calls.get();
         String id = k == null || i < 0 ? null : k.call(i);
         if (id == null) { // meanwhile he calls us, for example; then that call rings and nothing else is dialled
-            if (i >= 0 && (k == null || k.state() == Calls.State.IDLE)) NetLink.refused(i);
+            if (peer(r) >= 0 && (k == null || k.state() == Calls.State.IDLE)) NetLink.refused(i, r.getExtras().getInt("wish"));
             return Connection.createFailedConnection(new DisconnectCause(DisconnectCause.OTHER));
         }
         NetConnection c = new NetConnection(id);
@@ -33,7 +33,7 @@ public class NetConnectionService extends ConnectionService {
         return c;
     }
 
-    @Override public void onCreateOutgoingConnectionFailed(PhoneAccountHandle a, ConnectionRequest r) { int i = peer(r); if (i >= 0) NetLink.refused(i); }
+    @Override public void onCreateOutgoingConnectionFailed(PhoneAccountHandle a, ConnectionRequest r) { int i = r == null ? -1 : peer(r); if (i >= 0) NetLink.refused(i, r.getExtras().getInt("wish")); }
 
     @Override public Connection onCreateIncomingConnection(PhoneAccountHandle a, ConnectionRequest r) {
         if (Calls.get() == null || Calls.get().state() != Calls.State.RINGING_HERE || !Calls.get().id().equals(id(r))) { Diary.add("net incoming is over"); return Connection.createFailedConnection(new DisconnectCause(DisconnectCause.MISSED)); }
