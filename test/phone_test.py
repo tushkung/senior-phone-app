@@ -652,14 +652,14 @@ def by_sim(): return any('TelephonyConnectionService' in c for c in calls())
 def net_clear(): adb('logcat', '-c', '-b', 'main')
 def diary(): return sh(f'cat /data/data/{PKG}/files/diary.txt')[-2500:]
 SERVER = 'http://10.0.2.2:8099'
-LINK = code()
+LINK = code(); LINK2 = code()
 
 
 def net_setup():
     import sys; sys.path.insert(0, 'test'); import fake_ntfy; fake_ntfy.start()
     print(adb('install', '-r', '-g', 'family/build/outputs/apk/debug/family-debug.apk', ok=False))
     sh(f'dumpsys deviceidle whitelist +{PKG}; dumpsys deviceidle whitelist +{FAM}')
-    circle(); prefs(more=(1, 2, 3), hold=(1, 2, 3), link0=LINK, server=SERVER, alias0='ชื่อเล่น')
+    circle(); prefs(more=(1, 2, 3), hold=(1, 2, 3), link0=LINK, link1=LINK2, server=SERVER, alias0='ชื่อเล่น')
     with open('/tmp/family.xml', 'w') as f: f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="server">{SERVER}</string><string name="number">{N1}</string><boolean name="samePhone" value="true"/></map>\n')
     d = f'/data/data/{FAM}/shared_prefs'; adb('push', '/tmp/family.xml', '/data/local/tmp/family.xml')
     sh(f'mkdir -p {d}; cp /data/local/tmp/family.xml {d}/family.xml; chown -R $(stat -c %u:%g /data/data/{FAM}) {d}; chmod 660 {d}/family.xml; restorecon -R /data/data/{FAM}')
@@ -714,6 +714,35 @@ check('family calls over the internet, elder answers', family_calls)
 hang_all()
 
 
+def box(c, elder):
+    import hashlib, hmac
+    abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; bits = ''.join(f'{abc.index(x):05b}' for x in c[4:].replace('-', ''))
+    return 'sp1_' + hmac.new(bytes(int(bits[i:i + 8], 2) for i in range(0, 128, 8)), b'box elder' if elder else b'box family', hashlib.sha256).hexdigest()[:40]
+
+
+def second():
+    """One more person on the family phone: by SIM with only a number, over the internet with a code, and the maker of a code reads the other box."""
+    import fake_ntfy; f = f'/data/data/{FAM}/shared_prefs/family.xml'
+    def put(*rows):
+        sh(f'input keyevent HOME; am force-stop {FAM}'); time.sleep(1)
+        sh(f"sed -i -E '/name=.(name2|number2|link2|host2)./d; s#</map>#{''.join(rows)}</map>#' {f}"); sh(f'am start -n {FAM}/.MainActivity'); assert wait('โทรหาคุณพ่อ')
+    who = f'<string name="name2">มะลิ</string><string name="number2">{N2}</string>'
+    put(who); net_clear(); shot('57c-family-two'); tap('โทรหามะลิ'); assert until(by_sim, 8), f'{net_log()} {calls()}'; hang_all()
+    put(who, f'\\n<string name="link2">{LINK2}</string>'); time.sleep(5); net_clear(); tap('โทรหามะลิ')
+    assert wait('ไม่รับ', 20, True), f'{net_log()} {diary()}'; assert find('สอง'), 'the wrong caller is shown'
+    tap('รับสาย'); assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
+    sh(f'am start -n {FAM}/.CallActivity'); assert wait('คุยผ่านเน็ต', 8) and find('มะลิ'), 'the wrong name'; shot('57d-family-second-talking'); tap('วางสาย'); assert until(lambda: not calls(), 10), calls()
+    mine = code(); put(who, f'\\n<string name="link2">{mine}</string><boolean name="host2" value="true" />')
+    assert until(lambda: box(mine, True) in fake_ntfy.read, 15), 'the maker of the code does not read its box'; assert box(mine, False) not in fake_ntfy.read and box(LINK, False) in fake_ntfy.read
+    sh(f'am start -n {FAM}/.MainActivity'); tap('ตั้งค่า')
+    for _ in range(6):
+        if find('วางรหัสจากคนที่สอง') or find('เลิกโทรผ่านเน็ตกับ'): break
+        sh('input swipe 300 1100 300 300 300'); time.sleep(1)
+    shot('57e-family-second-settings'); assert find('ส่งรหัสให้คนที่สองอีกครั้ง'); put('')
+check('a second person on the family phone', second)
+hang_all()
+
+
 def refused():
     net_clear(); home(); tap('โทรหา หนึ่ง'); assert until(lambda: 'RINGING_HERE' in net_log(), 20), net_log()
     sh(f'am start -n {FAM}/.CallActivity'); tap('ไม่รับ'); assert until(lambda: 'END_REFUSED' in net_log(), 10), net_log()
@@ -737,6 +766,11 @@ def troubles():
     assert until(lambda: 'คุณพ่อโทรหา ชื่อเล่น ผ่านเน็ตไม่ติด' in sh('dumpsys notification --noredact'), 30), f'the failed call was not told {diary()}'
     sh('dumpsys battery unplug; dumpsys battery set level 15'); assert until(lambda: 'แบตเหลือ 15%' in sh('dumpsys notification --noredact'), 30), diary()
     sh('dumpsys battery reset'); time.sleep(1); shot('59-family-trouble')
+    sh(f'am start -n {FAM}/.MainActivity'); assert wait('แบตเหลือ 15%') and find('ยังมีอีก'), 'problems are written over'; shot('59b-family-problem')
+    for _ in range(8):
+        if not find('รับทราบ'): break
+        tap('รับทราบ'); time.sleep(1)
+    assert not find('แจ้งปัญหา') and 'แบตเหลือ 15%' not in sh('dumpsys notification --noredact').split('Notification List')[-1].split('mArchive')[0], 'it does not go away'; shot('59c-family-clean')
 check('troubles of the elder phone reach the main phone', troubles)
 hang_all()
 

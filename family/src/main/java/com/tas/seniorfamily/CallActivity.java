@@ -81,14 +81,14 @@ public class CallActivity extends Activity {
         r.setGravity(Gravity.CENTER_HORIZONTAL);
         r.setPadding(k.dp(24), k.dp(40), k.dp(24), k.dp(28));
         boolean ring = s == Calls.State.RINGING_HERE;
-        TextView who = k.text(App.me.dad() + (ring ? "โทรมา" : ""), 32, Kit.WHITE, true);
+        TextView who = k.text(App.me.name(App.me.with) + (ring ? "โทรมา" : ""), 32, Kit.WHITE, true);
         who.setGravity(Gravity.CENTER);
         line = k.text("", 19, 0xFFD5DDE4, false);
         line.setGravity(Gravity.CENTER);
         r.addView(who);
         r.addView(line, k.wide(6));
         r.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-        r.addView(k.face(230));
+        r.addView(k.face(230, App.me.with));
         r.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
         LinearLayout row = new LinearLayout(this);
         if (ring) {

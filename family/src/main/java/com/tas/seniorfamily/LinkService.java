@@ -41,10 +41,10 @@ public class LinkService extends Service {
     }
 
     /** His picture, round and small enough for a notification. Null when none was chosen. */
-    static Bitmap face(Context c) {
+    static Bitmap face(int who) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inSampleSize = 2;
-        Bitmap b = BitmapFactory.decodeFile(App.me.face().getPath(), o);
+        Bitmap b = BitmapFactory.decodeFile(App.me.face(who).getPath(), o);
         if (b == null) return null;
         int side = Math.min(b.getWidth(), b.getHeight()), size = 256;
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -59,9 +59,9 @@ public class LinkService extends Service {
         return out;
     }
 
-    static void missed(Context c) {
-        c.getSystemService(NotificationManager.class).notify(3, new Notification.Builder(c, "missed").setSmallIcon(R.drawable.ic_phone).setContentTitle("ไม่ได้รับสายจาก" + App.me.dad())
-            .setContentText("แตะเพื่อโทรกลับ").setLargeIcon(face(c)).setAutoCancel(true).setContentIntent(open(c, MainActivity.class, 3)).build());
+    static void missed(Context c, int who) {
+        c.getSystemService(NotificationManager.class).notify(3, new Notification.Builder(c, "missed").setSmallIcon(R.drawable.ic_phone).setContentTitle("ไม่ได้รับสายจาก" + App.me.name(who))
+            .setContentText("แตะเพื่อโทรกลับ").setLargeIcon(face(who)).setAutoCancel(true).setContentIntent(open(c, MainActivity.class, 3)).build());
     }
 
     private static PendingIntent open(Context c, Class<?> page, int n) {
@@ -75,16 +75,16 @@ public class LinkService extends Service {
         Calls.State s = k == null ? Calls.State.IDLE : k.state();
         boolean ringing = s == Calls.State.RINGING_HERE, busy = s != Calls.State.IDLE && !ringing;
         Notification.Builder b = new Notification.Builder(this, ringing ? "incoming" : "link").setSmallIcon(R.drawable.ic_phone).setOngoing(true)
-            .setContentTitle(ringing ? App.me.dad() + "โทรมา" : busy ? "กำลังคุยกับ" + App.me.dad() : "รอรับสายจาก" + App.me.dad())
+            .setContentTitle(ringing ? App.me.name(k.peer()) + "โทรมา" : busy ? "กำลังคุยกับ" + App.me.name(k.peer()) : "รอรับสายจาก" + App.me.dad())
             .setContentIntent(open(this, s == Calls.State.IDLE ? MainActivity.class : CallActivity.class, s == Calls.State.IDLE ? 1 : 2));
         if (ringing) {
             b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open(this, CallActivity.class, 2), true);
             PendingIntent no = PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             PendingIntent yes = PendingIntent.getActivity(this, 5, new Intent(this, CallActivity.class).setAction("answer").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            Bitmap face = face(this);
+            Bitmap face = face(k.peer());
             if (face != null) b.setLargeIcon(face);
             if (Build.VERSION.SDK_INT >= 31) { // his face, a green and a red button, like any other call
-                Person.Builder p = new Person.Builder().setName(App.me.dad()).setImportant(true);
+                Person.Builder p = new Person.Builder().setName(App.me.name(k.peer())).setImportant(true);
                 if (face != null) p.setIcon(Icon.createWithBitmap(face));
                 b.setContentText("โทรผ่านเน็ต").setStyle(Notification.CallStyle.forIncomingCall(p.build(), no, yes));
             } else {
@@ -97,7 +97,7 @@ public class LinkService extends Service {
             if (Build.VERSION.SDK_INT >= 30) startForeground(1, b.build(), busy && App.me.mic() ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE);
             else startForeground(1, b.build());
         } catch (RuntimeException e) { startForeground(1, b.build()); }
-        if (s == Calls.State.IDLE && k != null && !k.linked(App.DAD)) { ring(false); sound(false); stopSelf(id); return START_NOT_STICKY; }
+        if (s == Calls.State.IDLE && k != null && !k.linked(App.DAD) && !k.linked(App.SECOND)) { ring(false); sound(false); stopSelf(id); return START_NOT_STICKY; }
         nm.cancel(ringing ? 3 : -1);
         ring(ringing);
         sound(busy);

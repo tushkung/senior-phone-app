@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     private final Runnable ask = this::ask, page = this::draw;
     private boolean setup, callWaits;
     private long pressed;
-    private EditText code, name, number;
+    private EditText code, name, number, name2, number2;
 
     @Override protected void onCreate(Bundle b) { super.onCreate(b); setup = app.link() == null; }
 
@@ -91,11 +91,12 @@ public class MainActivity extends Activity {
         card.setBackground(k.plate(Kit.WHITE, 0, 20));
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setPadding(k.dp(20), k.dp(20), k.dp(20), k.dp(16));
-        card.addView(k.face(240));
-        card.setOnClickListener(v -> call());
+        boolean main = Trouble.main(app), two = app.second();
+        java.util.List<Object[]> bad = main ? Trouble.open(app) : java.util.Collections.emptyList();
+        card.addView(k.face(bad.isEmpty() ? 240 : 170)); // the card with the problem needs the room
+        card.setOnClickListener(v -> call(App.DAD));
         card.setContentDescription("รูป" + app.dad());
-        long seen = app.p.getLong("seen", 0), at = app.p.getLong("troubleAt", 0);
-        boolean main = Trouble.main(app), bad = main && System.currentTimeMillis() - at < 24 * 3_600_000L;
+        long seen = app.p.getLong("seen", 0);
         if (main && seen > 0) { // only for the one who looks after the phones
             int bat = app.p.getInt("battery", -1);
             TextView t = k.text("แบต " + (bat < 0 ? "-" : bat + "%") + (app.p.getBoolean("charging", false) ? " ⚡" : "") + "  ติดต่อได้ล่าสุด " + Trouble.time(seen), 16, Kit.SOFT, false);
@@ -103,26 +104,68 @@ public class MainActivity extends Activity {
             card.addView(t, k.wide(14));
         }
         r.addView(card, k.wide(10));
-        TextView note = k.text(bad ? "แจ้งปัญหา " + Trouble.time(at) + "\n" + app.p.getString("trouble", "") : seen == 0 ? "กำลังติดต่อเครื่องของ" + app.dad() + "ครั้งแรก" : "", 17, 0xFF92400E, true);
-        note.setGravity(Gravity.CENTER);
-        r.addView(note, new LinearLayout.LayoutParams(-1, 0, 1));
+        ScrollView middle = new ScrollView(this);
+        middle.setFillViewport(true);
+        LinearLayout in = k.col(0);
+        in.setGravity(Gravity.CENTER);
+        in.setPadding(0, k.dp(10), 0, k.dp(10));
+        if (!bad.isEmpty()) in.addView(problem(bad), k.wide(0));
+        else if (seen == 0) {
+            TextView note = k.text("กำลังติดต่อเครื่องของ" + app.dad() + "ครั้งแรก", 17, 0xFF92400E, true);
+            note.setGravity(Gravity.CENTER);
+            in.addView(note);
+        }
+        middle.addView(in);
+        r.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1));
         boolean busy = Calls.get() != null && Calls.get().state() != Calls.State.IDLE;
         LinearLayout go = busy ? k.button("กลับไปที่สาย", R.drawable.ic_phone, Kit.GREEN, Kit.WHITE, 0, 26, false, () -> startActivity(new Intent(this, CallActivity.class)))
-            : k.button("โทรหา" + app.dad(), R.drawable.ic_phone, Kit.GREEN, Kit.WHITE, 0, 26, false, this::call);
+            : k.button("โทรหา" + app.dad(), R.drawable.ic_phone, Kit.GREEN, Kit.WHITE, 0, 26, false, () -> call(App.DAD));
+        if (two && !busy) {
+            LinearLayout b = k.button("โทรหา" + app.name(App.SECOND), 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 20, false, () -> call(App.SECOND));
+            LinearLayout.LayoutParams f = new LinearLayout.LayoutParams(k.dp(44), k.dp(44));
+            f.rightMargin = k.dp(12);
+            b.addView(k.face(44, App.SECOND), 0, f);
+            r.addView(b, k.wide(0));
+        }
         go.setMinimumHeight(k.dp(104));
-        r.addView(go, k.wide(0));
+        r.addView(go, k.wide(two && !busy ? 12 : 0));
         k.show(r, Kit.PAPER);
     }
 
-    private void call() {
+    /** One problem at a time, where the eye already looks, and one button that takes it away. */
+    private LinearLayout problem(java.util.List<Object[]> all) {
+        String text = (String) all.get(0)[1];
+        LinearLayout c = k.col(0);
+        c.setBackground(k.plate(0xFFFFF7ED, 0xFFFDBA74, 14));
+        c.setPadding(k.dp(16), k.dp(14), k.dp(16), k.dp(14));
+        TextView t = k.text("แจ้งปัญหา " + Trouble.time((long) all.get(0)[0]), 17, 0xFF7C2D12, true), w = k.text(text, 16, 0xFF7C2D12, false);
+        t.setGravity(Gravity.CENTER);
+        w.setGravity(Gravity.CENTER);
+        c.addView(t);
+        c.addView(w, k.wide(4));
+        c.addView(k.button("✓  รับทราบ", 0, Kit.WHITE, 0xFF7C2D12, 0xFFFDBA74, 17, false, () -> { Trouble.seen(app, text); page(); }), k.wide(12));
+        if (all.size() > 1) {
+            TextView n = k.text("ยังมีอีก " + (all.size() - 1) + " เรื่อง", 14, 0xFF7C2D12, false);
+            n.setGravity(Gravity.CENTER);
+            c.addView(n, k.wide(8));
+        }
+        return c;
+    }
+
+    private int asked;
+    private void call(int who) {
         if (SystemClock.elapsedRealtime() - pressed < 1500) return; // one call for a double tap
         pressed = SystemClock.elapsedRealtime();
         app.fresh();
-        if (!app.mic() && !callWaits) { callWaits = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE}, 1); return; }
+        if (!app.mic() && !callWaits) { callWaits = true; asked = who; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE}, 1); return; }
         callWaits = false;
         if (!App.debug && getSystemService(android.media.AudioManager.class).getMode() != android.media.AudioManager.MODE_NORMAL) { toast("กำลังใช้สายอื่นอยู่"); return; }
-        if (app.mic() && Calls.get() != null && Calls.get().online() && Calls.get().call(App.DAD) != null) startActivity(new Intent(this, CallActivity.class));
-        else { app.sim(); Trouble.local(app, "ต่อเน็ตไม่ได้ตอนโทรหา" + app.dad() + " จึงโทรผ่านซิม", 6); }
+        if (app.mic() && Calls.get() != null && Calls.get().online() && Calls.get().linked(who) && Calls.get().call(who) != null) startActivity(new Intent(this, CallActivity.class));
+        else {
+            app.sim(who);
+            if (app.link(who) != null) Trouble.local(app, "ต่อเน็ตไม่ได้ตอนโทรหา" + app.name(who) + " จึงโทรผ่านซิม", 6);
+            else if (!app.last.isEmpty()) toast(app.last);
+        }
     }
 
     // ---- settings ----
@@ -156,16 +199,59 @@ public class MainActivity extends Activity {
 
         r.addView(k.text("คนที่โทรหา", 20, Kit.INK, true), k.wide(24));
         name = field(r, "ชื่อที่เรียก", app.dad(), InputType.TYPE_CLASS_TEXT);
-        number = field(r, "เบอร์ของเครื่องนั้น สำหรับโทรผ่านซิม", app.number(), InputType.TYPE_CLASS_PHONE);
+        number = field(r, "เบอร์ของเครื่องนั้น สำหรับโทรผ่านซิม", app.number(App.DAD), InputType.TYPE_CLASS_PHONE);
         ImageView face = k.face(110);
         r.addView(face);
-        r.addView(k.button("เลือกรูป", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, () -> { keep(); pick(); }), k.wide(8));
+        r.addView(k.button("เลือกรูป", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, () -> { keep(); pick(App.DAD); }), k.wide(8));
+        second(r);
         r.addView(k.button("เสร็จแล้ว", 0, Kit.GREEN, Kit.WHITE, 0, 20, false, () -> { keep(); setup = false; page(); }), k.wide(18));
         r.addView(k.button("ยกเลิกการเชื่อม", 0, Kit.WHITE, 0xFFB91C1C, 0xFFB91C1C, 16, false, () -> new AlertDialog.Builder(this).setTitle("ยกเลิกการเชื่อม?")
             .setMessage("จะโทรผ่านเน็ตไม่ได้ จนกว่าจะวางรหัสใหม่").setNegativeButton("ไม่", null).setPositiveButton("ยกเลิกการเชื่อม", (d, w) -> { app.p.edit().remove("link").remove("seen").commit(); app.refresh(); page(); }).show()), k.wide(30));
         ScrollView v = new ScrollView(this);
         v.addView(r);
         k.show(v, Kit.PAPER);
+    }
+
+    /** Another family phone. A name and a number are enough; with a code the calls go over the internet first. */
+    private void second(LinearLayout r) {
+        int who = App.SECOND;
+        r.addView(k.text("คนที่สอง (ไม่ใส่ก็ได้)", 20, Kit.INK, true), k.wide(28));
+        name2 = field(r, "ชื่อคนที่สอง", app.p.getString("name2", ""), InputType.TYPE_CLASS_TEXT);
+        number2 = field(r, "เบอร์คนที่สอง", app.number(who), InputType.TYPE_CLASS_PHONE);
+        r.addView(k.face(80, who));
+        r.addView(k.button("เลือกรูปคนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, () -> { keep(); pick(who); }), k.wide(8));
+        boolean on = app.link(who) != null, mine = app.p.getBoolean("host2", false);
+        r.addView(k.text(on ? mine ? "โทรผ่านเน็ต: มีรหัสแล้ว อีกเครื่องต้องวางรหัสนี้ด้วย" : "โทรผ่านเน็ต: เชื่อมแล้ว"
+            : "ใส่แค่ชื่อกับเบอร์ก็โทรผ่านซิมได้ ถ้าอยากโทรผ่านเน็ต ให้เครื่องหนึ่งส่งรหัส อีกเครื่องวางรหัส", 15, Kit.SOFT, false), k.wide(12));
+        if (!on || mine) r.addView(k.button(on ? "ส่งรหัสให้คนที่สองอีกครั้ง" : "ส่งรหัสให้คนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, this::share), k.wide(8));
+        if (!on) r.addView(k.button("วางรหัสจากคนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, this::pasteSecond), k.wide(8));
+        else r.addView(k.button("เลิกโทรผ่านเน็ตกับคนที่สอง", 0, Kit.WHITE, 0xFFB91C1C, 0xFFB91C1C, 16, false, () -> { keep(); app.p.edit().remove("link2").remove("host2").commit(); app.refresh(); page(); }), k.wide(8));
+    }
+
+    private void share() {
+        keep();
+        if (app.link(App.SECOND) == null) { app.p.edit().putString("link2", Pair.fresh().code()).putBoolean("host2", true).commit(); app.refresh(); }
+        String t = TOGETHER + " เปิดแอปโทรหาพ่อ > ตั้งค่า > คนที่สอง > วางรหัสจากคนที่สอง\n" + app.p.getString("link2", "") + "\nรหัสนี้คือกุญแจ อย่าส่งต่อให้คนอื่น";
+        page();
+        try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "ส่งรหัสให้คนที่สอง")); }
+        catch (RuntimeException e) { toast("เครื่องนี้ส่งข้อความไม่ได้"); }
+    }
+
+    private static final String TOGETHER = "รหัสโทรหากันในครอบครัว";
+    private String clip() {
+        ClipData d = getSystemService(ClipboardManager.class).getPrimaryClip();
+        return d == null || d.getItemCount() == 0 ? "" : String.valueOf(d.getItemAt(0).coerceToText(this));
+    }
+
+    private void pasteSecond() {
+        keep();
+        String text = clip();
+        Pair p = Pair.parse(text);
+        if (p == null || !text.contains(TOGETHER)) { toast("ไม่พบรหัสจากคนที่สอง คัดลอกข้อความมาใหม่ทั้งข้อความ"); return; }
+        app.p.edit().putString("link2", p.code()).remove("host2").commit();
+        app.refresh();
+        toast("เชื่อมแล้ว");
+        page();
     }
 
     @android.annotation.TargetApi(33)
@@ -194,25 +280,27 @@ public class MainActivity extends Activity {
         return e;
     }
 
+    private static String digits(EditText e) { return e.getText().toString().replaceAll("[^0-9+]", ""); }
     private void keep() {
         if (name == null || number == null) return;
         String n = name.getText().toString().trim();
-        app.p.edit().putString("name", n.isEmpty() ? "คุณพ่อ" : n).putString("number", number.getText().toString().replaceAll("[^0-9+]", "")).apply();
+        app.p.edit().putString("name", n.isEmpty() ? "คุณพ่อ" : n).putString("number", digits(number)).apply();
+        if (name2 != null) app.p.edit().putString("name2", name2.getText().toString().trim()).putString("number2", digits(number2)).apply();
     }
 
     private void paste() {
-        ClipData d = getSystemService(ClipboardManager.class).getPrimaryClip();
-        link(d == null || d.getItemCount() == 0 ? "" : String.valueOf(d.getItemAt(0).coerceToText(this)));
+        link(clip());
     }
 
     private void link(String text) {
         Pair p = Pair.parse(text);
         if (p == null) { toast("ไม่พบรหัสที่ถูกต้อง คัดลอกข้อความมาใหม่ทั้งข้อความ"); return; }
+        if (text.contains(TOGETHER)) { toast("รหัสนี้ของคนที่สอง ต้องเชื่อมกับเครื่องคุณพ่อก่อน"); return; }
         android.content.SharedPreferences.Editor e = app.p.edit().putString("link", p.code()).remove("asked");
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("เบอร์\\s*([+0-9][0-9 -]{8,})").matcher(text);
         if (m.find()) e.putString("number", m.group(1).replaceAll("[^0-9+]", "")); // comes with the code
         e.commit();
-        name = number = null;
+        name = number = name2 = number2 = null;
         app.refresh();
         toast("เชื่อมแล้ว");
         page();
@@ -222,14 +310,14 @@ public class MainActivity extends Activity {
         if (!ask.isEmpty()) requestPermissions(ask.toArray(new String[0]), 2);
     }
 
-    private void pick() {
-        try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 9); }
+    private void pick(int who) {
+        try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 9 + who); }
         catch (RuntimeException e) { toast("เครื่องนี้เลือกรูปไม่ได้"); }
     }
 
     @Override protected void onActivityResult(int req, int res, Intent d) {
         super.onActivityResult(req, res, d);
-        if (req != 9 || res != RESULT_OK || d == null || d.getData() == null) return;
+        if (req != 9 && req != 10 || res != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
         new Thread(() -> {
             boolean ok = false;
@@ -237,7 +325,7 @@ public class MainActivity extends Activity {
             try {
                 Bitmap b = small(u);
                 try (FileOutputStream o = new FileOutputStream(tmp)) { ok = b.compress(Bitmap.CompressFormat.JPEG, 88, o); }
-                ok &= tmp.renameTo(app.face());
+                ok &= tmp.renameTo(app.face(req - 9));
             } catch (IOException | RuntimeException e) { /* told below */ }
             boolean good = ok;
             runOnUiThread(() -> { if (!good) toast("เปิดรูปนี้ไม่ได้ ลองรูปอื่น"); if (!isDestroyed()) page(); });
@@ -262,7 +350,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (p.length > 0 && p[0].endsWith("POST_NOTIFICATIONS")) app.p.edit().putBoolean("askedNotify", true).apply();
-        if (callWaits) { pressed = 0; call(); return; } // without the microphone it goes by SIM
+        if (callWaits) { pressed = 0; call(asked); return; } // without the microphone it goes by SIM
         page();
     }
 }

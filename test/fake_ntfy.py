@@ -2,7 +2,7 @@
 import json, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-seen, lock, up = [], threading.Condition(), [True]
+seen, lock, up, read = [], threading.Condition(), [True], set()
 
 
 class H(BaseHTTPRequestHandler):
@@ -22,7 +22,7 @@ class H(BaseHTTPRequestHandler):
             if not n: self.rfile.readline(); return out
             out += self.rfile.read(n); self.rfile.readline()
     def do_GET(self):
-        boxes = self.path[1:].split('/')[0].split(','); since = self.path.split('since=')[-1]
+        boxes = self.path[1:].split('/')[0].split(','); since = self.path.split('since=')[-1]; read.update(boxes)
         if not up[0]: self.send_error(503); return
         self.send_response(200); self.send_header('Content-Type', 'application/x-ndjson'); self.send_header('Connection', 'close'); self.end_headers()
         with lock: at = int(since[1:]) if since.startswith('m') else len(seen)

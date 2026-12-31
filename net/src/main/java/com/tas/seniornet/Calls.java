@@ -39,6 +39,8 @@ public final class Calls {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Mailbox mail;
     private final Map<Integer, Pair> peers = new LinkedHashMap<>();
+    /** Between two family phones, the one that made the code takes the place of the elder's phone. */
+    private java.util.Set<Integer> hosts = java.util.Collections.emptySet();
     private final ArrayDeque<String> seen = new ArrayDeque<>();
     private String server;
     public Status status;
@@ -69,16 +71,19 @@ public final class Calls {
     }
 
     /** The links as they are now. A call with somebody who was removed ends. */
-    public void peers(String server, Map<Integer, Pair> now) {
+    public void peers(String server, Map<Integer, Pair> now) { peers(server, now, java.util.Collections.emptySet()); }
+    public void peers(String server, Map<Integer, Pair> now, java.util.Set<Integer> hosts) {
         this.server = server;
+        this.hosts = hosts;
         if (state != State.IDLE && !now.containsKey(peer)) end();
         peers.clear();
         peers.putAll(now);
         StringBuilder b = new StringBuilder();
-        for (Pair p : peers.values()) b.append(b.length() == 0 ? "" : ",").append(p.box(elder));
+        for (Map.Entry<Integer, Pair> e : peers.entrySet()) b.append(b.length() == 0 ? "" : ",").append(e.getValue().box(first(e.getKey())));
         mail.listen(server, b.toString());
     }
 
+    private boolean first(int i) { return elder || hosts.contains(i); }
     public boolean linked(int i) { return peers.containsKey(i); }
     public boolean online() { return mail.online(); }
     public void check() { mail.check(); }
@@ -187,7 +192,7 @@ public final class Calls {
             JSONObject j = more == null ? new JSONObject() : more;
             j.put("t", kind).put("id", id).put("at", kind.equals("call") ? madeAt : mail.now());
             if (sdp != null) j.put("sdp", sdp);
-            String box = p.box(!elder);
+            String box = p.box(!first(to));
             mail.send(box, p.seal(box, j.toString()), () -> !kind.equals("call") || id.equals(this.id), ok -> {
                 if (done != null) done.accept(ok);
                 if (!ok && id.equals(this.id) && state == State.CALLING) finish(End.OFFLINE);
@@ -198,7 +203,7 @@ public final class Calls {
 
     private void read(String box, String text) {
         for (Map.Entry<Integer, Pair> e : peers.entrySet()) {
-            if (!e.getValue().box(elder).equals(box)) continue;
+            if (!e.getValue().box(first(e.getKey())).equals(box)) continue;
             String s = e.getValue().open(box, text);
             if (s == null) return;
             try { take(e.getKey(), new JSONObject(s)); } catch (JSONException x) { /* not ours */ }
@@ -216,7 +221,7 @@ public final class Calls {
                 seen.addLast(call);
                 if (seen.size() > 50) seen.removeFirst();
                 boolean both = state != State.IDLE && from == peer && !incoming && state.ordinal() <= State.RINGING_THERE.ordinal();
-                if (both && elder) return; // both pressed at once: the elder's call goes on
+                if (both && first(from)) return; // both pressed at once: the elder's call goes on
                 if (both) {
                     Talk t = talk;
                     talk = null;

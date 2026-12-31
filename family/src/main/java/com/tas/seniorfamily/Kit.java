@@ -59,17 +59,18 @@ final class Kit {
         return v;
     }
 
-    ImageView face(int size) {
+    ImageView face(int size) { return face(size, App.DAD); }
+    ImageView face(int size, int who) {
         ImageView v = new ImageView(a);
-        android.graphics.Bitmap b = BitmapFactory.decodeFile(App.me.face().getPath());
+        android.graphics.Bitmap b = BitmapFactory.decodeFile(App.me.face(who).getPath());
         GradientDrawable g = new GradientDrawable();
         g.setColor(0xFFD9D2C2);
-        g.setCornerRadius(dp(20));
+        g.setCornerRadius(dp(Math.min(20, size / 4f)));
         v.setBackground(g);
         v.setClipToOutline(true);
         v.setScaleType(ImageView.ScaleType.CENTER_CROP);
         if (b != null) v.setImageBitmap(b); else { v.setImageResource(R.drawable.ic_person); v.setColorFilter(0xFF5A6B7A); }
-        v.setContentDescription("รูป" + App.me.dad());
+        v.setContentDescription("รูป" + App.me.name(who));
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         return v;
     }

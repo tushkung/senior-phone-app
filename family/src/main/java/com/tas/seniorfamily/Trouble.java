@@ -7,7 +7,9 @@ import android.content.Intent;
 import android.os.PowerManager;
 import com.tas.seniornet.Calls;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -19,17 +21,60 @@ import org.json.JSONObject;
 final class Trouble {
     private Trouble() {}
     private static final long SILENT = 45 * 60_000L;
+    private static final String LOST = "ขาดการติดต่อตั้งแต่";
     private static boolean sending;
 
     static boolean main(App a) { return a.p.getBoolean("main", false); }
 
-    static void show(App a, String text, long when) {
+    static void show(App a, String words, long when) {
+        String text = words.replace('\n', ' ');
         if (text.isEmpty()) return;
-        a.p.edit().putString("trouble", text).putLong("troubleAt", when).apply();
-        a.getSystemService(NotificationManager.class).notify("t" + text.hashCode(), 7, new Notification.Builder(a, "trouble").setSmallIcon(R.drawable.ic_phone).setContentTitle("แจ้งปัญหา " + time(when))
+        List<Object[]> all = open(a);
+        all.removeIf(x -> x[1].equals(text));
+        all.add(0, new Object[]{when, text});
+        save(a, all);
+        a.getSystemService(NotificationManager.class).notify(tag(text), 7, new Notification.Builder(a, "trouble").setSmallIcon(R.drawable.ic_phone).setContentTitle("แจ้งปัญหา " + time(when))
             .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setWhen(when).setShowWhen(true)
             .setContentIntent(PendingIntent.getActivity(a, 8, new Intent(a, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build());
         a.redraw();
+    }
+
+    private static String tag(String text) { return "t" + text.hashCode(); }
+
+    /** What nobody has taken note of yet, the newest first: {when, text}. Nothing is written over by the next one. */
+    static List<Object[]> open(App a) {
+        List<Object[]> l = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (String s : a.p.getString("open", "").split("\n")) {
+            int cut = s.indexOf('|');
+            if (cut < 1) continue;
+            long at = Long.parseLong(s.substring(0, cut));
+            if (now - at < 24 * 3_600_000L && l.size() < 20) l.add(new Object[]{at, s.substring(cut + 1)});
+        }
+        return l;
+    }
+    private static void save(App a, List<Object[]> l) {
+        StringBuilder b = new StringBuilder();
+        for (Object[] x : l) b.append(x[0]).append('|').append(((String) x[1]).replace('\n', ' ')).append('\n');
+        a.p.edit().putString("open", b.toString()).apply();
+    }
+
+    /** "I have seen it": this one goes, the others stay. If it happens again it comes again. */
+    static void seen(App a, String text) {
+        List<Object[]> all = open(a);
+        all.removeIf(x -> x[1].equals(text));
+        save(a, all);
+        a.getSystemService(NotificationManager.class).cancel(tag(text), 7);
+    }
+
+    /** From the version that kept only one. */
+    static void move(App a) {
+        String old = a.p.getString("trouble", "");
+        if (old.isEmpty()) return;
+        List<Object[]> l = new ArrayList<>();
+        l.add(new Object[]{a.p.getLong("troubleAt", 0), old});
+        save(a, l);
+        a.p.edit().remove("trouble").remove("troubleAt").apply();
     }
 
     static String time(long t) {
@@ -73,7 +118,7 @@ final class Trouble {
         long seen = a.p.getLong("seen", 0), asked = a.p.getLong("probe", 0);
         if (main(a) && Calls.get().online() && seen > 0 && seen < asked && System.currentTimeMillis() - seen > SILENT && !a.p.getBoolean("lost", false)) {
             a.p.edit().putBoolean("lost", true).apply();
-            show(a, "เครื่อง" + a.dad() + "ขาดการติดต่อตั้งแต่ " + time(seen) + " อาจแบตหมด ปิดเครื่อง หรือเน็ตบ้านหลุด ลองโทรผ่านซิมดูก่อน", System.currentTimeMillis());
+            show(a, "เครื่อง" + a.dad() + LOST + " " + time(seen) + " อาจแบตหมด ปิดเครื่อง หรือเน็ตบ้านหลุด ลองโทรผ่านซิมดูก่อน", System.currentTimeMillis());
         }
         a.p.edit().putLong("probe", Calls.get().online() ? System.currentTimeMillis() : 0).apply();
         if (Calls.get().state() == Calls.State.IDLE) Calls.get().ask(App.DAD);
@@ -84,6 +129,7 @@ final class Trouble {
     static void back(App a) {
         if (!a.p.getBoolean("lost", false)) return;
         a.p.edit().remove("lost").apply();
+        for (Object[] x : open(a)) if (((String) x[1]).contains(LOST)) seen(a, (String) x[1]); // it is over
         show(a, "เครื่อง" + a.dad() + "กลับมาติดต่อได้แล้ว", System.currentTimeMillis());
     }
 }
