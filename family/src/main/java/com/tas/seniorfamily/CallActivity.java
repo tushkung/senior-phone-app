@@ -22,7 +22,7 @@ import com.tas.seniornet.Calls;
 public class CallActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Kit k = new Kit(this);
-    private final Runnable tick = this::tick;
+    private final Runnable tick = this::tick, page = this::draw;
     private TextView line;
     private static long since; // when the talk began
     private boolean speaker, answerWaits;
@@ -44,14 +44,14 @@ public class CallActivity extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); wish(i); }
     private void wish(Intent i) { if ("answer".equals(i.getAction())) { i.setAction(null); wanted = i.getStringExtra("call"); } }
 
-    @Override protected void onStart() { super.onStart(); App.me.ui = this::draw; shown = null; draw(); }
+    @Override protected void onStart() { super.onStart(); App.me.ui = page; shown = null; draw(); }
     @Override protected void onResume() {
         super.onResume();
         if (wanted != null && Calls.get() != null && Calls.get().id().equals(wanted)) answer(); // only now may the microphone start
         wanted = null;
         if (state() != Calls.State.IDLE) LinkService.show(this); // now the microphone may stay on with the screen off
     }
-    @Override protected void onStop() { super.onStop(); App.me.ui = null; h.removeCallbacksAndMessages(null); near(false); if (state() == Calls.State.IDLE) finish(); }
+    @Override protected void onStop() { super.onStop(); App.me.left(page); h.removeCallbacksAndMessages(null); near(false); if (state() == Calls.State.IDLE) finish(); }
     @SuppressLint("MissingSuperCall") @Override public void onBackPressed() { if (state() != Calls.State.RINGING_HERE) super.onBackPressed(); }
 
     private Calls.State state() { return Calls.get() == null ? Calls.State.IDLE : Calls.get().state(); }
@@ -111,6 +111,7 @@ public class CallActivity extends Activity {
 
     private void tick() {
         Calls.State s = state();
+        if (s != shown) { draw(); return; } // the page never shows an older state than the call has
         long t = (SystemClock.elapsedRealtime() - since) / 1000;
         line.setText(s == Calls.State.RINGING_HERE ? "โทรผ่านเน็ต" : s == Calls.State.CALLING ? "กำลังเรียก" : s == Calls.State.RINGING_THERE ? "เครื่องปลายทางกำลังดัง"
             : s == Calls.State.CONNECTING ? "กำลังเชื่อมต่อ" : s == Calls.State.TALKING ? String.format(java.util.Locale.US, "คุยผ่านเน็ต %02d:%02d", t / 60, t % 60) : App.me.last);

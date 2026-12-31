@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     private final App app = App.me;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Kit k = new Kit(this);
-    private final Runnable ask = this::ask;
+    private final Runnable ask = this::ask, page = this::draw;
     private boolean setup, callWaits;
     private long pressed;
     private EditText code, name, number;
@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
-        app.ui = this::draw;
+        app.ui = page;
         app.refresh();
         page();
         ask.run();
@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
-        app.ui = null;
+        app.left(page);
         h.removeCallbacksAndMessages(null);
     }
 

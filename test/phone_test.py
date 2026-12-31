@@ -698,7 +698,12 @@ def family_calls():
     assert find('หนึ่ง'), 'the caller is not shown'
     tap('รับสาย'); assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
     assert wait('กำลังคุย', 10); sh(f'am start -n {FAM}/.CallActivity'); assert wait('คุยผ่านเน็ต', 8)
-    tap('วางสาย'); assert until(lambda: not calls(), 10), calls()
+    tap('วางสาย'); assert until(lambda: not calls(), 10), calls(); time.sleep(4); assert not find('วางสาย'), 'the page stays after hanging up'
+    # the page that the button itself opened must follow the call: he hangs up, it goes away
+    net_clear(); sh(f'input keyevent HOME; am start -n {FAM}/.MainActivity'); tap('โทรหาคุณพ่อ'); assert until(lambda: 'RINGING_THERE' in net_log(), 20), net_log()
+    top = lambda: sh('dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"')
+    assert wait('รับสาย', 15, True); sh(f'am start -n {FAM}/.CallActivity'); assert wait('เครื่องปลายทางกำลังดัง', 8), 'the page does not follow the call'
+    sh(f'am start -n {PKG}/.InCallActivity'); tap('ไม่รับ'); assert until(lambda: 'END_REFUSED' in net_log(), 10), net_log(); time.sleep(4); assert '.CallActivity' not in top(), top()
 check('family calls over the internet, elder answers', family_calls)
 hang_all()
 
@@ -745,6 +750,7 @@ def family_by_sim():
     """The elder's phone does not answer over the internet: the family phone goes on by SIM without another touch."""
     sh('input keyevent HOME'); net_clear(); sh(f'am start -n {FAM}/.MainActivity'); time.sleep(2); tap('โทรหาคุณพ่อ')
     assert until(lambda: 'SIM' in net_log(), 30), net_log()
+    assert 'NOPAGE' not in net_log(), 'the call page did not hear that the call ended, it would stay'
     assert until(by_sim, 10), f'{net_log()} {calls()}'
 check('family app goes on by SIM by itself', family_by_sim)
 hang_all()

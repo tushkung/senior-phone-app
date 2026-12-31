@@ -65,6 +65,9 @@ public class App extends Application implements Calls.Listener {
         if (k == null) stopService(new Intent(this, LinkService.class)); else LinkService.show(this);
     }
 
+    /** A page went away. Android starts the next page before it stops this one, so the next one may already be in front. */
+    void left(Runnable page) { if (ui == page) ui = null; }
+
     void redraw() { if (ui != null) ui.run(); }
 
     @Override public void changed(int peer, Calls.State s) {
@@ -74,7 +77,7 @@ public class App extends Application implements Calls.Listener {
     }
 
     @Override public void ended(int peer, Calls.End why, boolean incoming) {
-        if (debug) android.util.Log.i("SeniorNet", "END_" + why);
+        if (debug) android.util.Log.i("SeniorNet", (ui == null ? "NOPAGE " : "") + "END_" + why);
         boolean sim = !incoming && (why == Calls.End.OFFLINE || why == Calls.End.FAILED);
         switch (why) {
             case REFUSED: last = incoming ? "" : dad() + " ไม่ได้รับสาย"; break;
