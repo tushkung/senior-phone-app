@@ -319,6 +319,7 @@ public class CareActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) b.add("ยังไม่ได้สิทธิ์โทรออก");
         if (!Reminders.exact(this)) b.add("ยังไม่ได้สิทธิ์เตือนยาตรงเวลา");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) b.add("ยังไม่ได้สิทธิ์แจ้งเตือน");
+        if (!NetLink.links(this).isEmpty() && (!NetLink.mic(this) || !getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))) b.add("โทรผ่านเน็ตยังไม่ได้สิทธิ์ครบ");
         android.media.AudioManager a = getSystemService(android.media.AudioManager.class);
         if (a.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL || a.getStreamVolume(android.media.AudioManager.STREAM_RING) == 0) b.add("ปิดเสียงเรียกเข้าอยู่");
         if (a.getStreamVolume(android.media.AudioManager.STREAM_ALARM) == 0) b.add("ปิดเสียงเตือนยาอยู่");
@@ -335,11 +336,18 @@ public class CareActivity extends Activity {
             button("อนุญาตให้แอปโทรออก", () -> requestPermissions(new String[]{Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE}, 2));
         if (Build.VERSION.SDK_INT >= 31 && !Reminders.exact(this))
             button("อนุญาตให้เตือนยาตรงเวลา", () -> leave(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())), 0));
+        if (!NetLink.links(this).isEmpty()) {
+            if (!NetLink.mic(this)) strong("อนุญาตไมโครโฟน สำหรับโทรผ่านเน็ต", () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3));
+            if (!getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) strong("ให้รับสายผ่านเน็ตได้ตอนจอดับ", this::unrestricted);
+        }
         button("เปิดการตั้งค่า Android", () -> leave(new Intent(Settings.ACTION_SETTINGS), 0));
         button("เปลี่ยนหน้าหลักหรือแอปโทรศัพท์กลับเป็นของเดิม", () -> leave(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS), 0));
         text("ตรวจเครื่อง", 20, true);
         text(diagnostics(), 16, false);
     }
+
+    @SuppressWarnings("BatteryLife") // calls must ring while the phone sleeps
+    private void unrestricted() { leave(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())), 0); }
 
     private void family() {
         head("คนในครอบครัว");
@@ -517,6 +525,18 @@ public class CareActivity extends Activity {
             leave(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PHOTO + i);
         });
         strong("บันทึก", () -> save.accept(true));
+
+        title("โทรผ่านเน็ต", R.drawable.ic_phone, HUE[FAMILY], 20);
+        boolean on2 = NetLink.linked(this, i);
+        text(on2 ? "เชื่อมแล้ว โทรผ่านเน็ตก่อน ถ้าไม่ติดจะโทรผ่านซิมเอง  " + (NetLink.online() ? "ตอนนี้ต่อเน็ตอยู่" : "ตอนนี้ยังไม่ต่อเน็ต") : "ให้คนนี้ลงแอปครอบครัวในมือถือ Android แล้วส่งรหัสเชื่อมให้ รหัสเหมือนกุญแจ อย่าส่งให้คนอื่น", 16, false);
+        if (!p.callable()) text("บันทึกชื่อและเบอร์ก่อน", 16, false);
+        else button(on2 ? "ส่งรหัสเชื่อมอีกครั้ง" : "สร้างและส่งรหัสเชื่อม", () -> {
+            if (!NetLink.mic(this)) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3); return; }
+            String code = NetLink.code(this, i);
+            if (code == null) { toast("บันทึกไม่สำเร็จ พื้นที่เครื่องอาจเต็ม"); return; }
+            leave(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "รหัสเชื่อมแอปโทรหาพ่อ คัดลอกข้อความนี้ทั้งหมด แล้วเปิดแอปกดวางรหัส\n" + code), "ส่งรหัสเชื่อม"), 0);
+        });
+        if (on2) careful("ยกเลิกการเชื่อม", () -> { NetLink.unlink(this, i); page(); });
     }
 
     private void switch1669() {

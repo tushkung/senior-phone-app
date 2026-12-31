@@ -256,6 +256,7 @@ public class HomeActivity extends Activity {
     private void call(Store.Person p) {
         if (!p.callable()) { Voice.hint("ยังไม่ได้ตั้งเบอร์ของ " + p.name); toast("ยังไม่ได้ตั้งเบอร์"); return; }
         Ui.buzz(this, 80);
+        if (NetLink.call(this, p)) return;
         String why = Dialer.blocked(this);
         if (why != null) { Voice.hint(why); toast(why); return; }
         if (!Dialer.call(this, p.number)) { Voice.hint("โทรไม่ได้ ให้ผู้ดูแลตรวจเครื่อง"); toast("โทรไม่ได้ ให้ผู้ดูแลตรวจสิทธิ์"); }

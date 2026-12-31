@@ -101,7 +101,7 @@ def prefs(more=(), hold=(1,), **extra):
         rows += f'<string name="name{i}">{n}</string><string name="num{i}">{num}</string><boolean name="hold{i}" value="{str(i in hold).lower()}"/><boolean name="on{i}" value="true"/><boolean name="more{i}" value="{str(i in more).lower()}"/>'
     p.update(extra)
     for k, v in p.items():
-        rows += f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
+        rows += f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<string name="{k}">{v}</string>' if isinstance(v, str) else f'<int name="{k}" value="{v}"/>'
     with open('/tmp/senior.xml', 'w') as f:
         f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>{rows}</map>\n')
     sh(f'am force-stop {PKG}')
@@ -633,6 +633,102 @@ def report():
     for k in (N1, N2, N3, N4, STRANGER, 'หนึ่ง', 'สอง', 'สาม', 'สี่', '135790', 'อ่านไม่ได้'): assert k not in t, f'gives away {k}'
     with open(f'{OUT}/report.txt', 'w') as f: f.write(t)
 check('the problem report helps and gives nobody away', report)
+
+
+section = 3
+FAM = 'com.tas.seniorfamily'
+
+
+def code():
+    """The same as Pair.code() makes."""
+    import hashlib, secrets
+    abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; k = secrets.token_bytes(16); k += hashlib.sha256(k).digest()[:3]
+    bits = ''.join(f'{b:08b}' for b in k).ljust(155, '0'); t = ''.join(abc[int(bits[i:i + 5], 2)] for i in range(0, 155, 5))
+    return 'SP1-' + '-'.join(t[i:i + 4] for i in range(0, 31, 4))
+
+
+def net_log(): return re.findall(r'SeniorNet: (\w+)', adb('logcat', '-d', '-s', 'SeniorNet'))
+def net_clear(): adb('logcat', '-c', '-b', 'main')
+def diary(): return sh(f'cat /data/data/{PKG}/files/diary.txt')[-2500:]
+SERVER = 'http://10.0.2.2:8099'
+LINK = code()
+
+
+def net_setup():
+    import sys; sys.path.insert(0, 'test'); import fake_ntfy; fake_ntfy.start()
+    print(adb('install', '-r', '-g', 'family/build/outputs/apk/debug/family-debug.apk', ok=False))
+    sh(f'dumpsys deviceidle whitelist +{PKG}; dumpsys deviceidle whitelist +{FAM}')
+    circle(); prefs(more=(1, 2, 3), hold=(1, 2, 3), link0=LINK, server=SERVER)
+    with open('/tmp/family.xml', 'w') as f: f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="server">{SERVER}</string><string name="number">{N1}</string></map>\n')
+    d = f'/data/data/{FAM}/shared_prefs'; adb('push', '/tmp/family.xml', '/data/local/tmp/family.xml')
+    sh(f'mkdir -p {d}; cp /data/local/tmp/family.xml {d}/family.xml; chown -R $(stat -c %u:%g /data/data/{FAM}) {d}; chmod 660 {d}/family.xml; restorecon -R /data/data/{FAM}')
+    home(); assert until(lambda: 'net online' in diary(), 20), diary()
+    sh(f'am start -n {FAM}/.MainActivity'); assert wait('วางรหัสที่คัดลอกไว้'); shot('50-family-link')
+    b = next([int(v) for v in re.findall(r'\d+', n.get('bounds'))] for n in nodes() if n.get('class') == 'android.widget.EditText')
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 1; input text {LINK[:-1] + ("A" if LINK[-1] != "A" else "B")}')
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
+    tap('เชื่อมด้วยรหัสที่พิมพ์'); time.sleep(2); assert find('วางรหัสที่คัดลอกไว้'), 'a wrong code was taken'
+    sh(f'input tap {b[2] - 30} {(b[1] + b[3]) // 2}; input keyevent MOVE_END DEL; input text {LINK[-1]}')
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
+    tap('เชื่อมด้วยรหัสที่พิมพ์'); assert wait('ให้สายเข้าดังได้แน่นอน'); shot('51-family-settings')
+    sh('input keyevent BACK'); assert wait('เครื่องพร้อมรับสาย', 45), 'the elder phone did not answer'; time.sleep(1); shot('52-family-home')
+check('family app takes the code and sees the other phone', net_setup)
+
+
+def elder_calls():
+    net_clear(); home(); tap('โทรหา หนึ่ง')
+    assert until(lambda: 'RINGING_HERE' in net_log(), 20), f'{net_log()} {diary()}'
+    time.sleep(2); shot('53-elder-calls-by-net'); assert N1 not in adb('emu', 'gsm', 'list'), 'the SIM was used'
+    sh(f'am start -n {FAM}/.CallActivity'); assert wait('รับสาย', 10, True); shot('54-family-incoming'); tap('รับสาย')
+    assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
+    assert wait('คุยผ่านเน็ต', 8); shot('55-family-talking')
+    assert until(lambda: 'net TALKING' in diary(), 10), diary()
+    sh(f'am start -n {PKG}/.InCallActivity'); assert wait('กำลังคุย', 10), diary(); shot('56-elder-talking')
+    assert find('ลำโพง เปิดอยู่'), 'speaker is not on by itself'
+    tap('วางสาย'); assert until(lambda: 'END_DONE' in net_log(), 10), net_log(); assert until(lambda: not calls(), 10), calls()
+    time.sleep(8); assert not calls(), 'a SIM call followed a good call'
+check('elder calls over the internet, talks, hangs up', elder_calls)
+hang_all()
+
+
+def family_calls():
+    net_clear(); sh('input keyevent HOME'); sh(f'am start -n {FAM}/.MainActivity'); tap('โทรหาคุณพ่อ (ฟรี)')
+    assert wait('ไม่รับ', 20, True), f'elder phone does not ring {net_log()} {diary()}'; time.sleep(1); shot('57-elder-incoming-by-net')
+    assert find('หนึ่ง'), 'the caller is not shown'
+    tap('รับสาย'); assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
+    assert wait('กำลังคุย', 10); sh(f'am start -n {FAM}/.CallActivity'); assert wait('คุยผ่านเน็ต', 8)
+    tap('วางสาย'); assert until(lambda: not calls(), 10), calls()
+check('family calls over the internet, elder answers', family_calls)
+hang_all()
+
+
+def refused():
+    net_clear(); home(); tap('โทรหา หนึ่ง'); assert until(lambda: 'RINGING_HERE' in net_log(), 20), net_log()
+    sh(f'am start -n {FAM}/.CallActivity'); tap('ไม่รับ'); assert until(lambda: 'END_REFUSED' in net_log(), 10), net_log()
+    time.sleep(9); assert not calls(), 'a refused call was tried again by SIM'
+check('a refused internet call is not repeated by SIM', refused)
+hang_all()
+
+
+def sim_takes_over():
+    sh(f'am force-stop {FAM}'); home(); tap('โทรหา หนึ่ง')
+    assert until(lambda: 'net ended OFFLINE' in diary(), 30), diary()
+    assert until(lambda: N1 in adb('emu', 'gsm', 'list'), 12), f'no SIM call {calls()} {diary()}'
+    shot('58-sim-took-over'); assert wait('วางสาย', 8, True); tap('วางสาย'); assert until(lambda: not calls()), calls()
+check('nobody there: the SIM call follows by itself', sim_takes_over)
+hang_all()
+
+
+def server_gone():
+    import fake_ntfy; fake_ntfy.up[0] = False
+    assert until(lambda: diary().rstrip().split('\n')[-1].endswith('net offline'), 30), diary()
+    home(); tap('โทรหา หนึ่ง'); assert until(lambda: N1 in adb('emu', 'gsm', 'list'), 6), 'waited for an internet that is not there'
+    tap('วางสาย'); assert until(lambda: not calls()), calls()
+    fake_ntfy.up[0] = True; assert until(lambda: 'net online' in diary().split('net offline')[-1], 70), diary()
+    for m in fake_ntfy.seen: assert not any(k in m['message'] for k in ('candidate', 'sdp', N1, 'battery')), 'readable message'
+    assert len(fake_ntfy.seen) > 5 and max(len(m['message']) for m in fake_ntfy.seen) < 4000, max(len(m['message']) for m in fake_ntfy.seen)
+check('without the server calls go by SIM at once; messages are unreadable', server_gone)
+hang_all()
 
 
 section = 0

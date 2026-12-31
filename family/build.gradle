@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.tas.seniorfamily'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.tas.seniorfamily'
+        minSdk 26
+        targetSdk 33
+        versionCode 1
+        versionName '0.1.0'
+    }
+    buildTypes {
+        debug { manifestPlaceholders = [cleartext: 'true'] }
+        release { minifyEnabled false; manifestPlaceholders = [cleartext: 'false']; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true; checkReleaseBuilds false; disable 'HardcodedText', 'SetTextI18n', 'ExpiredTargetSdkVersion', 'OldTargetApi' }
+}
+dependencies { implementation project(':net') }

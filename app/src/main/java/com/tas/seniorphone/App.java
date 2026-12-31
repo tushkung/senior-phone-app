@@ -32,8 +32,10 @@ public class App extends Application {
         nm.createNotificationChannel(in);
         nm.createNotificationChannel(on);
         nm.createNotificationChannel(rem);
+        nm.createNotificationChannel(new NotificationChannel("link", "รอรับสายผ่านเน็ต", NotificationManager.IMPORTANCE_MIN));
         Voice.init(this);
         Reminders.scheduleAll(this);
+        NetLink.refresh(this);
         Reminders.recover(this); // Android may have ended the app between two reminders
         registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { onBattery(i); }

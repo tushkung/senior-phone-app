@@ -53,7 +53,7 @@ final class Report {
             + "\nhome " + r.isRoleHeld(RoleManager.ROLE_HOME) + "  dialer " + r.isRoleHeld(RoleManager.ROLE_DIALER) + "  sim " + c.getSystemService(TelephonyManager.class).getSimState() + " (5=ready)  exact alarm " + Reminders.exact(c)
             + "\nbattery " + App.battery + "% charging " + App.charging + "  saver " + p.isPowerSaveMode() + "  unrestricted " + p.isIgnoringBatteryOptimizations(c.getPackageName())
             + "\nthai voice " + Voice.ready() + "  volume ring " + a.getStreamVolume(AudioManager.STREAM_RING) + " alarm " + a.getStreamVolume(AudioManager.STREAM_ALARM) + " call " + a.getStreamVolume(AudioManager.STREAM_VOICE_CALL) + "  ringer mode " + a.getRingerMode() + " (2=normal)"
-            + "\ntime zone " + java.util.TimeZone.getDefault().getID();
+            + "\ninternet calls online " + NetLink.online() + "  microphone allowed " + NetLink.mic(c) + "\ntime zone " + java.util.TimeZone.getDefault().getID();
     }
 
     private static String settings(Context c) {
@@ -61,7 +61,7 @@ final class Report {
         StringBuilder b = new StringBuilder("light " + s.lightTheme() + "  hold " + s.holdMs() + "ms  auto speaker " + s.autoSpeaker() + "  say caller " + s.speakCaller() + "  stay on " + s.stayOn() + "  1669 real " + s.real1669());
         for (int i = 0; i < Store.PEOPLE; i++) {
             Store.Person p = s.person(i);
-            b.append("\nperson ").append(i + 1).append(": on ").append(p.on).append("  callable ").append(p.callable()).append("  hold ").append(p.hold).append("  second page ").append(p.more).append("  photo ").append(s.hasPhoto(i));
+            b.append("\nperson ").append(i + 1).append(": on ").append(p.on).append("  callable ").append(p.callable()).append("  hold ").append(p.hold).append("  second page ").append(p.more).append("  photo ").append(s.hasPhoto(i)).append("  internet link ").append(NetLink.linked(c, i));
         }
         for (int i = 0; i < Reminders.COUNT; i++) if (Reminders.on(c, i))
             b.append("\nmed ").append(i).append(": ").append(Reminders.clock(Reminders.minute(c, i))).append("  day ").append(Reminders.day(c, i)).append("  state ").append(Reminders.state(c, i)).append("  tries ").append(Reminders.tries(c, i)).append("  recording ").append(s.voiceFile(i).exists());
@@ -82,6 +82,7 @@ final class Report {
             String n = Store.get(c).person(i).name.trim();
             if (n.length() > 1) s = s.replace(n, "[คนที่ " + (i + 1) + "]");
         }
+        s = s.replaceAll("(?i)SP1[-A-Z2-9 ]{20,}", "[รหัสเชื่อม]");
         return s.replaceAll("\\+?\\d(?:[ .-]?\\d){5,}", "[เลข]");
     }
 }

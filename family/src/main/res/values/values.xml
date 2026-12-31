@@ -1,0 +1,5 @@
+<resources>
+  <string name="app_name">โทรหาพ่อ</string>
+  <style name="Light" parent="@android:style/Theme.Material.Light.NoActionBar"/>
+  <style name="Dark" parent="@android:style/Theme.Material.NoActionBar"/>
+</resources>

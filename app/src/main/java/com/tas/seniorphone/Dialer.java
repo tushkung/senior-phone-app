@@ -64,7 +64,7 @@ final class Dialer {
         } catch (RuntimeException e) { return false; }
     }
 
-    private static boolean place(Activity a, String number) {
+    static boolean place(Context a, String number) {
         if (a.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) { Diary.add("dial: no permission"); return false; }
         try {
             Bundle x = new Bundle();

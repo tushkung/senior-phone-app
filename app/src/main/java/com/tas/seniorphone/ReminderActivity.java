@@ -110,6 +110,7 @@ public class ReminderActivity extends Activity {
             ask.setOnClickListener(v -> {
                 if (SystemClock.elapsedRealtime() - since < 1200) return;
                 Ui.buzz(this, 80);
+                if (NetLink.call(this, p)) return;
                 String why = Dialer.blocked(this);
                 if (why != null || !Dialer.call(this, p.number)) Voice.say(why != null ? why : "โทรไม่ได้", android.media.AudioAttributes.USAGE_ALARM);
             });
