@@ -3,10 +3,19 @@ package com.tas.seniorfamily;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -31,9 +40,28 @@ public class LinkService extends Service {
         catch (RuntimeException e) { android.util.Log.w("SeniorNet", "service refused", e); } // from the background: opening the app starts it
     }
 
+    /** His picture, round and small enough for a notification. Null when none was chosen. */
+    static Bitmap face(Context c) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = 2;
+        Bitmap b = BitmapFactory.decodeFile(App.me.face().getPath(), o);
+        if (b == null) return null;
+        int side = Math.min(b.getWidth(), b.getHeight()), size = 256;
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix m = new Matrix();
+        m.setTranslate(-(b.getWidth() - side) / 2f, -(b.getHeight() - side) / 2f);
+        m.postScale(size / (float) side, size / (float) side);
+        s.setLocalMatrix(m);
+        p.setShader(s);
+        new Canvas(out).drawCircle(size / 2f, size / 2f, size / 2f, p);
+        return out;
+    }
+
     static void missed(Context c) {
         c.getSystemService(NotificationManager.class).notify(3, new Notification.Builder(c, "missed").setSmallIcon(R.drawable.ic_phone).setContentTitle("ไม่ได้รับสายจาก" + App.me.dad())
-            .setContentText("แตะเพื่อโทรกลับ").setAutoCancel(true).setContentIntent(open(c, MainActivity.class, 3)).build());
+            .setContentText("แตะเพื่อโทรกลับ").setLargeIcon(face(c)).setAutoCancel(true).setContentIntent(open(c, MainActivity.class, 3)).build());
     }
 
     private static PendingIntent open(Context c, Class<?> page, int n) {
@@ -51,8 +79,18 @@ public class LinkService extends Service {
             .setContentIntent(open(this, s == Calls.State.IDLE ? MainActivity.class : CallActivity.class, s == Calls.State.IDLE ? 1 : 2));
         if (ringing) {
             b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open(this, CallActivity.class, 2), true);
-            b.addAction(new Notification.Action.Builder(null, "ไม่รับ", PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
-            b.addAction(new Notification.Action.Builder(null, "รับสาย", PendingIntent.getActivity(this, 5, new Intent(this, CallActivity.class).setAction("answer").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            PendingIntent no = PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent yes = PendingIntent.getActivity(this, 5, new Intent(this, CallActivity.class).setAction("answer").setData(android.net.Uri.fromParts("call", k.id(), null)).putExtra("call", k.id()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Bitmap face = face(this);
+            if (face != null) b.setLargeIcon(face);
+            if (Build.VERSION.SDK_INT >= 31) { // his face, a green and a red button, like any other call
+                Person.Builder p = new Person.Builder().setName(App.me.dad()).setImportant(true);
+                if (face != null) p.setIcon(Icon.createWithBitmap(face));
+                b.setContentText("โทรผ่านเน็ต").setStyle(Notification.CallStyle.forIncomingCall(p.build(), no, yes));
+            } else {
+                b.addAction(new Notification.Action.Builder(null, "ไม่รับ", no).build());
+                b.addAction(new Notification.Action.Builder(null, "รับสาย", yes).build());
+            }
         }
         NotificationManager nm = getSystemService(NotificationManager.class);
         try {

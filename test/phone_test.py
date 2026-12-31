@@ -663,6 +663,7 @@ def net_setup():
     with open('/tmp/family.xml', 'w') as f: f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="server">{SERVER}</string><string name="number">{N1}</string><boolean name="samePhone" value="true"/></map>\n')
     d = f'/data/data/{FAM}/shared_prefs'; adb('push', '/tmp/family.xml', '/data/local/tmp/family.xml')
     sh(f'mkdir -p {d}; cp /data/local/tmp/family.xml {d}/family.xml; chown -R $(stat -c %u:%g /data/data/{FAM}) {d}; chmod 660 {d}/family.xml; restorecon -R /data/data/{FAM}')
+    sh(f'mkdir -p /data/data/{FAM}/files; cp /data/local/tmp/circle.jpg /data/data/{FAM}/files/face.jpg; chown -R $(stat -c %u:%g /data/data/{FAM}) /data/data/{FAM}/files; restorecon -R /data/data/{FAM}')
     home(); assert until(lambda: 'net online' in diary(), 20), diary()
     sh(f'am start -n {FAM}/.MainActivity'); assert wait('วางรหัสที่คัดลอกไว้'); shot('50-family-link')
     b = next([int(v) for v in re.findall(r'\d+', n.get('bounds'))] for n in nodes() if n.get('class') == 'android.widget.EditText')
@@ -680,6 +681,9 @@ def elder_calls():
     net_clear(); home(); tap('โทรหา หนึ่ง')
     assert until(lambda: 'RINGING_HERE' in net_log(), 20), f'{net_log()} {diary()}'
     time.sleep(2); shot('53-elder-calls-by-net'); assert not by_sim(), 'the SIM was used'
+    n = sh('dumpsys notification --noredact'); n = n[n.find(f'pkg={FAM}'):][:6000]
+    assert 'CallStyle' in n and re.search(r'android.largeIcon=Icon|android.callPerson=Person', n), n[:3000]
+    sh('cmd statusbar expand-notifications'); time.sleep(3); shot('53b-family-notification'); sh('cmd statusbar collapse'); time.sleep(1)
     sh(f'am start -n {FAM}/.CallActivity'); assert wait('รับสาย', 10, True); shot('54-family-incoming'); tap('รับสาย')
     assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
     assert wait('คุยผ่านเน็ต', 8); shot('55-family-talking')
