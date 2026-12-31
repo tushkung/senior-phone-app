@@ -176,6 +176,7 @@ public class CareActivity extends Activity {
         check("แบบ B พื้นสว่าง 2 คอลัมน์ (ไม่ติ๊ก = แบบ A พื้นเข้ม)", s.lightTheme(), v -> s.p.edit().putBoolean("light", v).apply());
         check("เปิดลำโพงเองทุกสาย", s.autoSpeaker(), v -> s.p.edit().putBoolean("autoSpeaker", v).apply());
         check("พูดชื่อคนโทรเข้า", s.speakCaller(), v -> s.p.edit().putBoolean("speakCaller", v).apply());
+        check("จอเปิดค้างตอนเสียบชาร์จ (หรี่เอง 3 ทุ่ม ถึง 7 โมงเช้า)", s.stayOn(), v -> s.p.edit().putBoolean("stayOn", v).apply());
         check("เตือนแบตเตอรี่ด้วยเสียง", s.speakBattery(), v -> s.p.edit().putBoolean("speakBattery", v).apply());
         button("เวลากดค้าง: " + s.holdMs() / 1000f + " วินาที (แตะเพื่อเปลี่ยน)", () -> {
             s.p.edit().putInt("holdMs", s.holdMs() >= 2000 ? 500 : s.holdMs() + 500).apply();

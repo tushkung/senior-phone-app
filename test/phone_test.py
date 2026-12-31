@@ -452,6 +452,27 @@ def battery():
 check('battery bar follows level and plug', battery)
 
 
+def awake(): return 'mWakefulness=Awake' in sh('dumpsys power')
+
+
+def lit_on_charger():
+    def plug(on): sh(f'dumpsys battery set ac {int(on)}; dumpsys battery set usb 0; dumpsys battery set wireless 0; dumpsys battery set status {2 if on else 3}')
+    def sbrt():
+        m = re.search(r'sbrt=([\d.]+)', sh(f'dumpsys window windows | grep -A14 "Window{{.*HomeActivity"')); return float(m[1]) if m else None
+    sh('svc power stayon false; settings put system screen_off_timeout 8000')
+    try:
+        plug(True); prefs(); home(); time.sleep(20); assert awake(), 'the screen went off on the charger'
+        plug(False); assert until(lambda: not awake(), 25), 'the screen stays on without the charger'
+        plug(True); prefs(stayOn=False); home(); assert until(lambda: not awake(), 25), 'the switch has no effect'
+        prefs(pretendNight=True); home(); assert sbrt() is None, sbrt()
+        assert until(lambda: (sbrt() or 1) < 0.1, 40), f'not dimmed at night: {sbrt()}'; assert awake()
+        tap('โทรหา หนึ่ง'); time.sleep(3); assert not calls(), 'the first tap on a dimmed page called'; assert sbrt() is None, 'still dim'
+        tap('โทรหา หนึ่ง'); assert until(calls), 'the second tap did not call'; tap('วางสาย'); assert until(lambda: not calls()), calls()
+    finally: sh('settings put system screen_off_timeout 600000; dumpsys battery reset; input keyevent WAKEUP')
+check('stays lit on the charger, dims at night, first tap only lights', lit_on_charger)
+hang_all()
+
+
 def reminder():
     t = datetime.strptime(sh('date +%H:%M'), '%H:%M') + timedelta(minutes=2)
     prefs(remOn0=True, remAt0=t.hour * 60 + t.minute); home(); sh('input keyevent SLEEP')

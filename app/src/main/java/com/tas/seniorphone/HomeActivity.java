@@ -13,6 +13,7 @@ import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.text.SimpleDateFormat;
@@ -28,6 +29,8 @@ public class HomeActivity extends Activity {
     private final Runnable care = () -> startActivity(new Intent(this, CareActivity.class));
     private boolean more, left, swallow; // more: the page with the other people
     private long turned;
+    private boolean dimmed, dimSoon;
+    private final Runnable dimmer = () -> { dimSoon = false; dim(true); };
     private final Runnable firstPage = () -> turn(false);
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { bar(); }
@@ -56,11 +59,44 @@ public class HomeActivity extends Activity {
         if (more) h.postDelayed(firstPage, 60_000);
     }
 
-    @Override public void onUserInteraction() { super.onUserInteraction(); waitAgain(); }
+    @Override public void onUserInteraction() { super.onUserInteraction(); waitAgain(); brighten(); }
 
-    /** A second tap right after the page turned must not call whoever is now under the finger. */
+    /** On the charger this page stays lit, so the buttons are always there; at night it goes dark but readable. */
+    private void lamp() {
+        boolean stay = App.charging && Store.get(this).stayOn();
+        if (stay) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (!stay || !App.night(this)) {
+            h.removeCallbacks(dimmer);
+            dimSoon = false;
+            dim(false);
+        } else if (!dimmed && !dimSoon) {
+            dimSoon = true;
+            h.postDelayed(dimmer, 30_000);
+        }
+    }
+
+    private void brighten() {
+        h.removeCallbacks(dimmer);
+        dimSoon = false;
+        dim(false);
+        lamp();
+    }
+
+    private void dim(boolean on) {
+        if (dimmed == on) return;
+        dimmed = on;
+        WindowManager.LayoutParams a = getWindow().getAttributes();
+        a.screenBrightness = on ? 0.02f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(a);
+    }
+
+    /** A second tap right after the page turned must not call whoever is now under the finger, and the first tap on a dimmed page only lights it. */
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) swallow = SystemClock.elapsedRealtime() - turned < 700;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            swallow = dimmed || SystemClock.elapsedRealtime() - turned < 700;
+            if (dimmed) brighten();
+        }
         return swallow || super.dispatchTouchEvent(e);
     }
 
@@ -84,6 +120,9 @@ public class HomeActivity extends Activity {
         Torch.listen(this, null);
         h.removeCallbacks(care);
         h.removeCallbacks(firstPage);
+        h.removeCallbacks(dimmer);
+        dimSoon = false;
+        dim(false);
         left = more;
         more = false; // always come back to the first page
     }
@@ -219,6 +258,7 @@ public class HomeActivity extends Activity {
         if (clock == null) return;
         clock.setText(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
         power.set(App.battery, App.charging);
+        lamp();
     }
 
     private void torchLabel() {

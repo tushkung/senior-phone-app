@@ -76,5 +76,8 @@ public class App extends Application {
         if (Voice.ready()) Voice.hint(text); else Voice.chime();
     }
 
+    /** From 21:00 to 07:00. */
+    static boolean night(Context c) { return !day() || debug && Store.get(c).p.getBoolean("pretendNight", false); }
+
     private static boolean day() { int t = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); return t >= 7 && t < 21; }
 }

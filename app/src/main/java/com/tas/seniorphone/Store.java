@@ -76,6 +76,7 @@ final class Store {
     boolean lightTheme() { return p.getBoolean("light", false); }
     boolean autoSpeaker() { return p.getBoolean("autoSpeaker", true); }
     boolean speakCaller() { return p.getBoolean("speakCaller", true); }
+    boolean stayOn() { return p.getBoolean("stayOn", true); }
     boolean speakBattery() { return p.getBoolean("speakBattery", true); }
     boolean real1669() { return p.getBoolean("real1669", false); }
     int holdMs() { return p.getInt("holdMs", 1000); }
