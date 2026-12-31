@@ -26,6 +26,21 @@ final class Dialer {
         return r != null && r.isRoleAvailable(RoleManager.ROLE_DIALER) && r.isRoleHeld(RoleManager.ROLE_DIALER);
     }
 
+    /**
+     * Why a call to the family can not work now, in words to say; null when it can. Not asked for 1669:
+     * some networks take emergency calls without a SIM, so that button always tries.
+     */
+    static String blocked(Context c) {
+        if (CallHub.busy()) return null;
+        android.telephony.TelephonyManager t = c.getSystemService(android.telephony.TelephonyManager.class);
+        boolean sim = false;
+        for (int k = 0; k < Math.max(1, t.getPhoneCount()); k++) if (t.getSimState(k) != android.telephony.TelephonyManager.SIM_STATE_ABSENT) sim = true;
+        String why = !sim || App.debug && Store.get(c).p.getBoolean("pretendNoSim", false) ? "ยังไม่ได้ใส่ซิม โทรไม่ได้"
+            : android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) != 0 ? "เปิดโหมดเครื่องบินอยู่ โทรไม่ได้" : null;
+        if (why != null) Diary.add("dial stopped: " + (sim ? "airplane mode or test" : "no sim"));
+        return why;
+    }
+
     /** One request per tap: ignored while Telecom is still starting the last one, or while a call exists. */
     static boolean call(Activity a, String number) {
         if (CallHub.busy()) {

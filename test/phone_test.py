@@ -253,6 +253,13 @@ check('hang up ends the call and returns home', hang_up)
 hang_all()
 
 
+def no_sim():
+    prefs(pretendNoSim=True); home(); tap('โทรหา หนึ่ง'); time.sleep(3)
+    assert not calls() and find('โทรหา หนึ่ง') and not find('วางสาย'), 'shows a call that can not work'
+    prefs(); home()
+check('without a SIM no call page opens', no_sim)
+
+
 def short_press():
     home(); tap('โทรหา สอง'); time.sleep(3); assert not calls(), calls()
 check('short tap on a hold button does not call', short_press)
