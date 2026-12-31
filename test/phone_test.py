@@ -379,8 +379,10 @@ hang_all()
 
 
 def sos():
-    home(); tap('1669'); assert wait('โทร 1669', clickable=True); shot('09-1669-confirm')
-    tap('โทร 1669'); assert wait('ไม่ได้โทร 1669 จริง'); shot('10-1669-test-mode')
+    home(); tap('1669'); time.sleep(2); assert not find('โทร 1669', True), 'a short tap opened the 1669 page'
+    tap('1669', 1500); assert wait('โทร 1669', clickable=True); shot('09-1669-confirm')
+    tap('โทร 1669'); time.sleep(1.5); assert not find('ไม่ได้โทร 1669 จริง'), 'a short tap was enough to call'
+    tap('โทร 1669', 1500); assert wait('ไม่ได้โทร 1669 จริง'); shot('10-1669-test-mode')
     time.sleep(2); assert not calls(), calls()
 check('1669 needs two steps and never calls in test mode', sos)
 

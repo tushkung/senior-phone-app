@@ -187,8 +187,7 @@ public class HomeActivity extends Activity {
             go.setOnClickListener(v -> { Ui.buzz(this, 40); turn(true); Voice.hint("เลือกคนที่จะโทรหา"); });
             people.addView(go, on.isEmpty() ? u.lp(-1, -1, 0, 10) : u.lp(-1, 0, 92, 10));
         }
-        LinearLayout sos = u.ambulance("1669", s.real1669(), 100, 34, false);
-        sos.setOnClickListener(v -> startActivity(new Intent(this, EmergencyActivity.class)));
+        LinearLayout sos = u.ambulance("1669", s.real1669(), 92, 34, false, () -> startActivity(new Intent(this, EmergencyActivity.class)));
         body.addView(sos, u.lp(-1, 0, 116, 10));
 
         torch = null;

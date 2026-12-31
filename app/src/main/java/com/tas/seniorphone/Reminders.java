@@ -157,7 +157,7 @@ final class Reminders {
             Diary.add("med " + i + (on ? " set to " + clock(minute) : " switched off") + (ok ? "" : " NOT STORED"));
             cancelLater(c, i);
             boolean passed = clockAt(minute, 0) <= System.currentTimeMillis();
-            if (!(day(c, i) == today() && state(c, i) == DONE)) { settle(c, i); put(c, i, passed ? today() : 0, SKIPPED, 0); } // a time that passed today starts tomorrow
+            if (!(day(c, i) == today() && state(c, i) == DONE)) { settle(c, i); ok &= put(c, i, passed ? today() : 0, SKIPPED, 0); } // a time that passed today starts tomorrow
         }
         schedule(c, i);
         return ok;

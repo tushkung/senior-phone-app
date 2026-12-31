@@ -136,14 +136,23 @@ final class Ui {
         return b;
     }
 
-    /** Ambulance and number; the small line only shows while the button is in test mode, for the caregiver. */
-    LinearLayout ambulance(String label, boolean real, int iconSize, float size, boolean tall) {
-        LinearLayout b = picture(real ? label : label + " โหมดทดสอบ", hot, hotInk, R.drawable.ic_ambulance, iconSize);
+    /** Ambulance and number, press and hold. The small line only shows while the button is in test mode, for the caregiver. */
+    LinearLayout ambulance(String label, boolean real, int iconSize, float size, boolean tall, Runnable done) {
+        PersonButton b = new PersonButton(c, Math.min(1000, Store.get(c).holdMs()), done, () -> Voice.hint("กดค้างไว้ เพื่อเรียกรถพยาบาล")); // never longer than a second
+        b.progress(0xFFE3A3A3);
+        b.setBackground(box(hot));
+        b.setClipToOutline(true);
+        b.setGravity(Gravity.CENTER);
+        b.setContentDescription((real ? label : label + " โหมดทดสอบ") + " กดค้าง");
+        b.addView(icon(R.drawable.ic_ambulance, hotInk), new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
         LinearLayout t = col();
         if (tall) b.setOrientation(LinearLayout.VERTICAL); else t.setPadding(dp(16), 0, 0, 0);
         t.addView(text("1669", size, hotInk));
         if (!real) t.addView(text("โหมดทดสอบ", 16, hotInk));
         b.addView(t);
+        LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(dp(42), dp(42));
+        if (tall) q.topMargin = dp(6); else q.leftMargin = dp(14);
+        b.addView(icon(R.drawable.ic_press, hotInk), q);
         return b;
     }
 

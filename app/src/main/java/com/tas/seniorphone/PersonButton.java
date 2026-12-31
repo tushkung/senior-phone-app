@@ -29,6 +29,8 @@ class PersonButton extends LinearLayout {
         setOnClickListener(v -> fire());
     }
 
+    void progress(int color) { fill.setColor(color); }
+
     private void fire() { call.run(); }
 
     @SuppressLint("ClickableViewAccessibility")
