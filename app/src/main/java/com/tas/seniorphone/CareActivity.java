@@ -109,6 +109,14 @@ public class CareActivity extends Activity {
         return c;
     }
 
+    /** Sensors that work while the screen is off: they decide whether picking the phone up could light it. */
+    private String wakeSensors() {
+        StringBuilder b = new StringBuilder();
+        for (android.hardware.Sensor x : getSystemService(android.hardware.SensorManager.class).getSensorList(android.hardware.Sensor.TYPE_ALL))
+            if (x.isWakeUpSensor()) b.append(b.length() == 0 ? "" : ", ").append(x.getStringType().replace("android.sensor.", "")).append(" (").append(x.getType()).append(")");
+        return b.length() == 0 ? "ไม่มี" : b.toString();
+    }
+
     private void leave(Intent i, int code) {
         away = true;
         try { startActivityForResult(i, code); }
@@ -286,6 +294,7 @@ public class CareActivity extends Activity {
         return "รุ่น: " + Build.MODEL + " / Android " + Build.VERSION.RELEASE
             + "\nแอปเวอร์ชัน: " + version()
             + "\nแบตเตอรี่: " + App.battery + "%" + (App.charging ? " กำลังชาร์จ" : "")
+            + "\nเซ็นเซอร์ปลุกจอ: " + wakeSensors()
             + "\nซิม: " + (sim == TelephonyManager.SIM_STATE_READY ? "พร้อม" : "ไม่พร้อม (" + sim + ")")
             + "\nโหมดเครื่องบิน: " + (plane ? "เปิดอยู่ ต้องปิด" : "ปิด")
             + "\nสิทธิ์โทรออก: " + (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED ? "ได้แล้ว" : "ยังไม่ได้ ให้ตั้งเป็นแอปโทรศัพท์หลัก")
