@@ -51,8 +51,8 @@ public class LinkService extends Service {
             .setContentIntent(open(this, s == Calls.State.IDLE ? MainActivity.class : CallActivity.class, s == Calls.State.IDLE ? 1 : 2));
         if (ringing) {
             b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open(this, CallActivity.class, 2), true);
-            b.addAction(new Notification.Action.Builder(null, "ไม่รับ", PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no"), PendingIntent.FLAG_IMMUTABLE)).build());
-            b.addAction(new Notification.Action.Builder(null, "รับสาย", PendingIntent.getActivity(this, 5, new Intent(this, CallActivity.class).setAction("answer").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build());
+            b.addAction(new Notification.Action.Builder(null, "ไม่รับ", PendingIntent.getBroadcast(this, 4, new Intent(this, Wake.class).setAction("no").putExtra("call", k.id()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            b.addAction(new Notification.Action.Builder(null, "รับสาย", PendingIntent.getActivity(this, 5, new Intent(this, CallActivity.class).setAction("answer").putExtra("call", k.id()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
         }
         NotificationManager nm = getSystemService(NotificationManager.class);
         try {
@@ -83,7 +83,8 @@ public class LinkService extends Service {
         talking = on;
         AudioManager a = getSystemService(AudioManager.class);
         if (on) {
-            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
+            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setOnAudioFocusChangeListener(f -> { if (Calls.get() != null) Calls.get().hold(f < 0); }).build(); // a SIM call was answered: silent until it is over
             a.requestAudioFocus(focus);
             a.setMode(AudioManager.MODE_IN_COMMUNICATION);
         } else {

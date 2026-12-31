@@ -27,6 +27,8 @@ public class CallActivity extends Activity {
     private static long since; // when the talk began
     private static boolean muted;
     private boolean speaker, answerWaits;
+    private String wanted; // the call that was accepted on the notification
+    private String asking = "";
     private Calls.State shown;
     private PowerManager.WakeLock ear;
 
@@ -41,24 +43,31 @@ public class CallActivity extends Activity {
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); wish(i); }
-    private void wish(Intent i) { if ("answer".equals(i.getAction())) { i.setAction(null); answer(); } }
+    private void wish(Intent i) { if ("answer".equals(i.getAction())) { i.setAction(null); wanted = i.getStringExtra("call"); } }
 
     @Override protected void onStart() { super.onStart(); App.me.ui = this::draw; shown = null; draw(); }
-    @Override protected void onResume() { super.onResume(); if (state() != Calls.State.IDLE) LinkService.show(this); } // now the microphone may stay on with the screen off
+    @Override protected void onResume() {
+        super.onResume();
+        if (wanted != null && Calls.get() != null && Calls.get().id().equals(wanted)) answer(); // only now may the microphone start
+        wanted = null;
+        if (state() != Calls.State.IDLE) LinkService.show(this); // now the microphone may stay on with the screen off
+    }
     @Override protected void onStop() { super.onStop(); App.me.ui = null; h.removeCallbacksAndMessages(null); near(false); if (state() == Calls.State.IDLE) finish(); }
     @SuppressLint("MissingSuperCall") @Override public void onBackPressed() { if (state() != Calls.State.RINGING_HERE) super.onBackPressed(); }
 
     private Calls.State state() { return Calls.get() == null ? Calls.State.IDLE : Calls.get().state(); }
 
     private void answer() {
+        if (Calls.get() == null) return;
         if (App.me.mic()) { if (Calls.get() != null) Calls.get().answer(); return; }
         answerWaits = true;
+        asking = Calls.get().id();
         requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
     }
 
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
         super.onRequestPermissionsResult(c, p, r);
-        if (answerWaits && App.me.mic()) answer();
+        if (answerWaits && App.me.mic()) { if (Calls.get().id().equals(asking)) answer(); }
         else if (answerWaits) android.widget.Toast.makeText(this, "ต้องอนุญาตไมโครโฟนก่อน จึงจะคุยได้", android.widget.Toast.LENGTH_LONG).show();
         answerWaits = false;
     }

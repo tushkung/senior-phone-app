@@ -27,7 +27,8 @@ final class Talk {
     private PeerConnection pc;
     private AudioSource source;
     private AudioTrack mine;
-    private boolean told;
+    private org.webrtc.MediaStreamTrack theirs;
+    private boolean told, muted, held;
     private final Runnable late = this::describe, gone;
 
     Talk(Context c, Events e) {
@@ -48,7 +49,8 @@ final class Talk {
         r.continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE;
         pc = factory.createPeerConnection(r, new PeerConnection.Observer() {
             @Override public void onIceGatheringChange(PeerConnection.IceGatheringState s) { if (s == PeerConnection.IceGatheringState.COMPLETE) h.post(late); }
-            @Override public void onIceConnectionChange(PeerConnection.IceConnectionState s) { h.post(() -> ice(s)); }
+            @Override public void onIceConnectionChange(PeerConnection.IceConnectionState s) {}
+            @Override public void onConnectionChange(PeerConnection.PeerConnectionState s) { h.post(() -> link(s)); } // includes the encryption, not only the route
             @Override public void onSignalingChange(PeerConnection.SignalingState s) {}
             @Override public void onIceConnectionReceivingChange(boolean b) {}
             @Override public void onIceCandidate(IceCandidate x) {}
@@ -57,7 +59,7 @@ final class Talk {
             @Override public void onRemoveStream(MediaStream s) {}
             @Override public void onDataChannel(DataChannel d) {}
             @Override public void onRenegotiationNeeded() {}
-            @Override public void onAddTrack(RtpReceiver r, MediaStream[] s) {}
+            @Override public void onAddTrack(RtpReceiver r, MediaStream[] s) { h.post(() -> { if (pc != null && r.track() != null) { theirs = r.track(); theirs.setEnabled(!held); } }); }
         });
         if (pc == null) throw new IllegalStateException("no peer connection");
         MediaConstraints clean = new MediaConstraints();
@@ -67,11 +69,11 @@ final class Talk {
         pc.addTrack(mine, Collections.singletonList("call"));
     }
 
-    private void ice(PeerConnection.IceConnectionState s) {
+    private void link(PeerConnection.PeerConnectionState s) {
         if (pc == null) return;
         h.removeCallbacks(gone);
         switch (s) {
-            case CONNECTED: case COMPLETED: events.connected(); break;
+            case CONNECTED: events.connected(); break;
             case DISCONNECTED: h.postDelayed(gone, 10_000); break; // often comes back by itself
             case FAILED: gone.run(); break;
             default:
@@ -88,7 +90,7 @@ final class Talk {
 
     void answered(String sdp) { pc.setRemoteDescription(new Step(), new SessionDescription(SessionDescription.Type.ANSWER, sdp)); }
 
-    /** Everything about this phone's addresses goes in one message; two seconds are enough to find them. */
+    /** Everything about this phone's addresses goes in one message; a moment is enough to find them. */
     private void describe() {
         h.removeCallbacks(late);
         if (told || pc == null || pc.getLocalDescription() == null) return;
@@ -96,12 +98,19 @@ final class Talk {
         events.description(pc.getLocalDescription().description);
     }
 
-    void mute(boolean m) { if (mine != null) mine.setEnabled(!m); }
+    void mute(boolean m) { muted = m; tracks(); }
+    /** Silent in both directions while another call is answered. */
+    void hold(boolean on) { held = on; tracks(); }
+    private void tracks() {
+        if (mine != null) mine.setEnabled(!muted && !held);
+        if (pc != null && theirs != null) theirs.setEnabled(!held);
+    }
 
     void close() {
         h.removeCallbacksAndMessages(null);
         PeerConnection p = pc;
         pc = null;
+        theirs = null;
         if (p != null) p.dispose();
         if (mine != null) mine.dispose();
         if (source != null) source.dispose();
@@ -110,7 +119,7 @@ final class Talk {
     }
 
     private class Step implements SdpObserver {
-        @Override public void onCreateSuccess(SessionDescription d) { h.post(() -> { if (pc != null) { pc.setLocalDescription(new Step(), d); h.postDelayed(late, 2500); } }); }
+        @Override public void onCreateSuccess(SessionDescription d) { h.post(() -> { if (pc != null) { pc.setLocalDescription(new Step(), d); h.postDelayed(late, 3500); } }); }
         @Override public void onSetSuccess() {}
         @Override public void onCreateFailure(String s) { h.post(gone); }
         @Override public void onSetFailure(String s) { h.post(gone); }

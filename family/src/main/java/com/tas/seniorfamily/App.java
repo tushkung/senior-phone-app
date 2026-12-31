@@ -50,7 +50,7 @@ public class App extends Application implements Calls.Listener {
         String server = debug ? p.getString("server", "https://ntfy.sh") : "https://ntfy.sh";
         if (Calls.get() == null) {
             if (k == null) return;
-            Calls.start(this, false, server, this).ready = i -> getSystemService(android.media.AudioManager.class).getMode() == android.media.AudioManager.MODE_NORMAL;
+            Calls.start(this, false, server, this).ready = i -> debug && p.getBoolean("samePhone", false) || getSystemService(android.media.AudioManager.class).getMode() == android.media.AudioManager.MODE_NORMAL;
         }
         Calls.get().peers(server, k == null ? Collections.emptyMap() : Collections.singletonMap(DAD, k));
         PendingIntent poke = PendingIntent.getBroadcast(this, 1, new Intent(this, Wake.class).setAction("link"), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

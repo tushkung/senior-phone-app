@@ -21,7 +21,7 @@ import org.json.JSONObject;
 
 /** Keeps one quiet connection to an ntfy server and passes on what arrives. The server only sees locked text and random names. */
 final class Mailbox {
-    interface Reader { void mail(String box, String text, long ageMs); void online(boolean on); }
+    interface Reader { void mail(String box, String text); void online(boolean on); }
     private static final int SILENCE = 120_000; // the server says something every 45 seconds or so
     private final Context c;
     private final Reader reader;
@@ -32,7 +32,8 @@ final class Mailbox {
     private volatile int turn; // a newer connection makes older threads stop
     private volatile HttpURLConnection line;
     private volatile long heard = -SILENCE;
-    private volatile String lastId = "";
+    private volatile String lastId = ""; // the newest one that was handled
+    private volatile long clock; // server time minus this phone's running time, so a wrong clock here does no harm
     private boolean on;
 
     Mailbox(Context c, String server, Reader r) {
@@ -57,15 +58,17 @@ final class Mailbox {
         again();
     }
 
+    /** The time on the server; 0 while unknown. */
+    long now() { return clock == 0 ? 0 : SystemClock.elapsedRealtime() + clock; }
+
     boolean online() { return on && SystemClock.elapsedRealtime() - heard < SILENCE; }
 
     /** Called now and then: a connection can die without a word, for example while the phone slept. */
     void check() { if (!boxes.isEmpty() && SystemClock.elapsedRealtime() - heard > SILENCE) again(); }
 
     private void stop() {
-        turn++;
-        HttpURLConnection old = line;
-        line = null;
+        HttpURLConnection old;
+        synchronized (this) { turn++; old = line; line = null; }
         if (old != null) new Thread(old::disconnect).start(); // may touch the network
         tell(false);
     }
@@ -100,9 +103,8 @@ final class Mailbox {
         HttpURLConnection u = (HttpURLConnection) new URL(server + "/" + boxes + "/json?since=" + (lastId.isEmpty() ? "30s" : lastId)).openConnection();
         u.setConnectTimeout(15_000);
         u.setReadTimeout(SILENCE);
-        line = u;
+        synchronized (this) { if (mine != turn) return; line = u; }
         try (BufferedReader in = new BufferedReader(new InputStreamReader(u.getInputStream(), StandardCharsets.UTF_8))) {
-            long clock = 0; // server time minus this phone's running time, so a wrong clock here does no harm
             for (String s; mine == turn && (s = in.readLine()) != null; ) {
                 heard = SystemClock.elapsedRealtime();
                 JSONObject j;
@@ -113,22 +115,24 @@ final class Mailbox {
                     clock = at - heard;
                     h.post(() -> { if (mine == turn) tell(true); });
                 } else if (event.equals("message")) {
-                    lastId = j.optString("id");
-                    long age = clock == 0 ? 0 : heard + clock - at;
                     awake.acquire(15_000);
-                    h.post(() -> { if (mine == turn) reader.mail(j.optString("topic"), j.optString("message"), age); });
+                    h.post(() -> {
+                        if (mine != turn) return; // the next connection brings it again
+                        lastId = j.optString("id");
+                        reader.mail(j.optString("topic"), j.optString("message"));
+                    });
                 }
             }
         } finally { u.disconnect(); }
     }
 
-    /** done gets true when the server took it. */
-    void send(String box, String text, java.util.function.Consumer<Boolean> done) {
+    /** done gets true when the server took it. wanted: asked again right before sending, so a call that was given up never rings later. */
+    void send(String box, String text, java.util.function.BooleanSupplier wanted, java.util.function.Consumer<Boolean> done) {
         String to = server;
         awake.acquire(15_000);
         sender.execute(() -> {
             boolean ok = false;
-            for (int k = 0; k < 2 && !ok; k++) try {
+            for (int k = 0; k < 2 && !ok && wanted.getAsBoolean(); k++) try {
                 HttpURLConnection u = (HttpURLConnection) new URL(to + "/" + box).openConnection();
                 u.setConnectTimeout(6_000);
                 u.setReadTimeout(6_000);

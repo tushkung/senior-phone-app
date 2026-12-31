@@ -97,6 +97,7 @@ final class NetLink implements Calls.Listener {
     @android.annotation.SuppressLint("MissingPermission") // MANAGE_OWN_CALLS is enough for calls of this app
     static boolean call(Context c, Store.Person p) {
         if (android.os.SystemClock.elapsedRealtime() < pending) return true; // a second tap while the first is on its way
+        wish++;
         Calls k = Calls.get();
         if (k == null || !k.linked(p.i) || !k.online() || k.state() != Calls.State.IDLE || CallHub.busy() || !mic(c)) return false;
         try {
@@ -118,12 +119,14 @@ final class NetLink implements Calls.Listener {
     /** Telecom would not make the outgoing call: the SIM takes over. */
     static void refused(int peer) { Diary.add("net call refused by telecom"); sim(peer); }
 
-    private static void sim(int peer) { sim(peer, 0); }
+    private static int wish; // one SIM call at most for each press; a newer press makes older ones void
+    private static void sim(int peer) { sim(peer, 0, ++wish); }
 
-    private static void sim(int peer, int waited) {
+    private static void sim(int peer, int waited, int mine) {
         H.postDelayed(() -> {
+            if (mine != wish || Calls.get() != null && Calls.get().state() != Calls.State.IDLE) return;
             Store.Person p = Store.get(app).person(peer);
-            if (CallHub.busy() && waited < 8) { sim(peer, waited + 1); return; } // Telecom still puts the first call away
+            if (CallHub.busy() && waited < 8) { sim(peer, waited + 1, mine); return; } // Telecom still puts the first call away
             if (CallHub.busy() || !p.callable()) return;
             String why = Dialer.blocked(app);
             Diary.add("net call goes on by sim" + (why == null ? "" : ": not possible"));
@@ -141,6 +144,7 @@ final class NetLink implements Calls.Listener {
         if (s == Calls.State.RINGING_HERE) {
             Bundle x = new Bundle(), own = new Bundle();
             own.putInt("peer", peer);
+            own.putString("call", Calls.get().id());
             x.putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, Uri.fromParts("tel", Store.get(app).person(peer).number, null));
             x.putBundle(TelecomManager.EXTRA_INCOMING_CALL_EXTRAS, own);
             own.putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, Uri.fromParts("tel", Store.get(app).person(peer).number, null));

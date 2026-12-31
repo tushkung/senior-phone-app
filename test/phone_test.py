@@ -648,6 +648,7 @@ def code():
 
 
 def net_log(): return re.findall(r'SeniorNet: (\w+)', adb('logcat', '-d', '-s', 'SeniorNet'))
+def by_sim(): return any('TelephonyConnectionService' in c for c in calls())
 def net_clear(): adb('logcat', '-c', '-b', 'main')
 def diary(): return sh(f'cat /data/data/{PKG}/files/diary.txt')[-2500:]
 SERVER = 'http://10.0.2.2:8099'
@@ -659,7 +660,7 @@ def net_setup():
     print(adb('install', '-r', '-g', 'family/build/outputs/apk/debug/family-debug.apk', ok=False))
     sh(f'dumpsys deviceidle whitelist +{PKG}; dumpsys deviceidle whitelist +{FAM}')
     circle(); prefs(more=(1, 2, 3), hold=(1, 2, 3), link0=LINK, server=SERVER)
-    with open('/tmp/family.xml', 'w') as f: f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="server">{SERVER}</string><string name="number">{N1}</string></map>\n')
+    with open('/tmp/family.xml', 'w') as f: f.write(f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="server">{SERVER}</string><string name="number">{N1}</string><boolean name="samePhone" value="true"/></map>\n')
     d = f'/data/data/{FAM}/shared_prefs'; adb('push', '/tmp/family.xml', '/data/local/tmp/family.xml')
     sh(f'mkdir -p {d}; cp /data/local/tmp/family.xml {d}/family.xml; chown -R $(stat -c %u:%g /data/data/{FAM}) {d}; chmod 660 {d}/family.xml; restorecon -R /data/data/{FAM}')
     home(); assert until(lambda: 'net online' in diary(), 20), diary()
@@ -678,7 +679,7 @@ check('family app takes the code and sees the other phone', net_setup)
 def elder_calls():
     net_clear(); home(); tap('โทรหา หนึ่ง')
     assert until(lambda: 'RINGING_HERE' in net_log(), 20), f'{net_log()} {diary()}'
-    time.sleep(2); shot('53-elder-calls-by-net'); assert N1 not in adb('emu', 'gsm', 'list'), 'the SIM was used'
+    time.sleep(2); shot('53-elder-calls-by-net'); assert not by_sim(), 'the SIM was used'
     sh(f'am start -n {FAM}/.CallActivity'); assert wait('รับสาย', 10, True); shot('54-family-incoming'); tap('รับสาย')
     assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
     assert wait('คุยผ่านเน็ต', 8); shot('55-family-talking')
@@ -712,8 +713,8 @@ hang_all()
 
 def sim_takes_over():
     sh(f'am force-stop {FAM}'); home(); tap('โทรหา หนึ่ง')
-    assert until(lambda: 'net ended OFFLINE' in diary(), 30), diary()
-    assert until(lambda: N1 in adb('emu', 'gsm', 'list'), 12), f'no SIM call {calls()} {diary()}'
+    assert until(lambda: 'net ended OFFLINE' in diary().split('net dial asked')[-1], 30), diary()
+    assert until(by_sim, 12), f'no SIM call {calls()} {diary()}'
     shot('58-sim-took-over'); assert wait('วางสาย', 8, True); tap('วางสาย'); assert until(lambda: not calls()), calls()
 check('nobody there: the SIM call follows by itself', sim_takes_over)
 hang_all()
@@ -722,7 +723,7 @@ hang_all()
 def server_gone():
     import fake_ntfy; fake_ntfy.up[0] = False
     assert until(lambda: diary().rstrip().split('\n')[-1].endswith('net offline'), 30), diary()
-    home(); tap('โทรหา หนึ่ง'); assert until(lambda: N1 in adb('emu', 'gsm', 'list'), 6), 'waited for an internet that is not there'
+    home(); tap('โทรหา หนึ่ง'); assert until(by_sim, 6), 'waited for an internet that is not there'
     tap('วางสาย'); assert until(lambda: not calls()), calls()
     fake_ntfy.up[0] = True; assert until(lambda: 'net online' in diary().split('net offline')[-1], 70), diary()
     for m in fake_ntfy.seen: assert not any(k in m['message'] for k in ('candidate', 'sdp', N1, 'battery')), 'readable message'

@@ -28,8 +28,8 @@ public final class Calls {
     /** Answers "how are you" on the elder's phone. Null: say nothing. */
     public interface Status { JSONObject now(int peer); }
 
-    private static final long OLD = 40_000;
-    private static final int NO_RING = 12_000, NO_ANSWER = 35_000, NO_SOUND = 20_000;
+    private static final long OLD = 20_000;
+    private static final int NO_RING = 14_000, NO_ANSWER = 35_000, NO_SOUND = 20_000;
     private static Calls me;
     private final Context c;
     private final boolean elder;
@@ -43,7 +43,8 @@ public final class Calls {
 
     private State state = State.IDLE;
     private int peer = -1;
-    private String id = "", offer;
+    private volatile String id = ""; // of the call; read by the sender too
+    private String offer, asked = "";
     private boolean incoming;
     private Talk talk;
     private final Runnable tooLong = this::tooLong;
@@ -60,7 +61,7 @@ public final class Calls {
         this.server = server;
         out = l;
         mail = new Mailbox(this.c, server, new Mailbox.Reader() {
-            @Override public void mail(String box, String text, long age) { read(box, text, age); }
+            @Override public void mail(String box, String text) { read(box, text); }
             @Override public void online(boolean on) { out.online(on); }
         });
     }
@@ -80,16 +81,19 @@ public final class Calls {
     public boolean online() { return mail.online(); }
     public void check() { mail.check(); }
     public State state() { return state; }
+    /** Which call it is now; "" for none. */
+    public String id() { return id; }
     public int peer() { return peer; }
     public boolean incoming() { return incoming; }
 
-    public boolean call(int i) {
-        if (state != State.IDLE || !peers.containsKey(i)) return false;
+    /** The name of the new call, or null when there can be none now. How it goes on is always told to the listener. */
+    public String call(int i) {
+        if (state != State.IDLE || !peers.containsKey(i)) return null;
         begin(i, UUID.randomUUID().toString(), false);
         set(State.CALLING, NO_RING);
-        if (!open()) return false;
-        talk.offer();
-        return true;
+        String mine = id;
+        if (open()) talk.offer();
+        return mine;
     }
 
     public void answer() {
@@ -106,9 +110,10 @@ public final class Calls {
     }
 
     public void mute(boolean m) { if (talk != null) talk.mute(m); }
+    public void hold(boolean on) { if (talk != null) talk.hold(on); }
 
     /** Asks the other phone how it is. */
-    public void ask(int i) { if (peers.containsKey(i)) post(i, "how", UUID.randomUUID().toString(), null); }
+    public void ask(int i) { if (peers.containsKey(i)) post(i, "how", asked = UUID.randomUUID().toString(), null); }
 
     private void begin(int i, String id, boolean in) {
         peer = i;
@@ -126,7 +131,7 @@ public final class Calls {
 
     private void tooLong() {
         End why = state == State.CALLING ? End.OFFLINE : state == State.RINGING_THERE ? End.NO_ANSWER : state == State.RINGING_HERE ? End.MISSED : End.FAILED;
-        if (state != State.RINGING_HERE) post(peer, "bye", id, null);
+        if (state != State.RINGING_HERE) post(peer, why == End.FAILED ? "fail" : "bye", id, null);
         finish(why);
     }
 
@@ -156,7 +161,7 @@ public final class Calls {
                 @Override public void connected() { if (mine.equals(id) && state == State.CONNECTING) set(State.TALKING, 0); }
                 @Override public void lost() {
                     if (!mine.equals(id)) return;
-                    post(peer, "bye", mine, null);
+                    post(peer, state == State.TALKING ? "bye" : "fail", mine, null);
                     finish(state == State.TALKING ? End.DONE : End.FAILED);
                 }
             });
@@ -169,27 +174,28 @@ public final class Calls {
         if (p == null) return;
         try {
             JSONObject j = more == null ? new JSONObject() : more;
-            j.put("t", kind).put("id", id);
+            j.put("t", kind).put("id", id).put("at", mail.now());
             if (sdp != null) j.put("sdp", sdp);
             String box = p.box(!elder);
-            mail.send(box, p.seal(box, j.toString()), ok -> {
+            mail.send(box, p.seal(box, j.toString()), () -> !kind.equals("call") || id.equals(this.id), ok -> {
                 if (!ok && id.equals(this.id) && state == State.CALLING) finish(End.OFFLINE);
             });
         } catch (JSONException | java.security.GeneralSecurityException | java.io.IOException e) { if (id.equals(this.id)) finish(End.FAILED); }
     }
     private void post(int to, String kind, String id, String sdp) { post(to, kind, id, null, sdp); }
 
-    private void read(String box, String text, long age) {
+    private void read(String box, String text) {
         for (Map.Entry<Integer, Pair> e : peers.entrySet()) {
             if (!e.getValue().box(elder).equals(box)) continue;
             String s = e.getValue().open(box, text);
             if (s == null) return;
-            try { take(e.getKey(), new JSONObject(s), age); } catch (JSONException x) { /* not ours */ }
+            try { take(e.getKey(), new JSONObject(s)); } catch (JSONException x) { /* not ours */ }
             return;
         }
     }
 
-    private void take(int from, JSONObject j, long age) throws JSONException {
+    private void take(int from, JSONObject j) throws JSONException {
+        long at = j.optLong("at"), age = at == 0 || mail.now() == 0 ? 0 : mail.now() - at; // locked inside the message, so an old one can not be sent again
         String kind = j.getString("t"), call = j.getString("id");
         boolean current = state != State.IDLE && from == peer && call.equals(id);
         switch (kind) {
@@ -223,12 +229,13 @@ public final class Calls {
                 break;
             case "busy": if (current && !incoming) finish(End.BUSY); break;
             case "no": if (current && !incoming) finish(End.REFUSED); break;
+            case "fail": if (current) finish(state == State.RINGING_HERE ? End.MISSED : End.FAILED); break;
             case "bye": if (current) finish(state == State.RINGING_HERE ? End.MISSED : End.DONE); break;
             case "how":
                 JSONObject n = age > OLD || status == null ? null : status.now(from);
                 if (n != null) post(from, "fine", call, n, null);
                 break;
-            case "fine": out.news(from, j); break;
+            case "fine": if (call.equals(asked) && age <= OLD) out.news(from, j); break;
             default:
         }
     }

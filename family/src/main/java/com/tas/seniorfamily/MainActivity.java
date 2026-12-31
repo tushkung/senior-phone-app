@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
             app.p.edit().putLong("asked", System.currentTimeMillis()).apply();
             Calls.get().ask(App.DAD);
         }
+        draw(); // what is shown gets older
         h.postDelayed(ask, 60_000);
     }
 
@@ -134,7 +135,8 @@ public class MainActivity extends Activity {
         app.last = "";
         app.simNext = false;
         if (Calls.get() == null || !Calls.get().online()) { app.last = "มือถือเครื่องนี้ยังไม่ต่อเน็ต"; app.simNext = true; page(); return; }
-        if (Calls.get().call(App.DAD)) startActivity(new Intent(this, CallActivity.class));
+        if (!App.debug && getSystemService(android.media.AudioManager.class).getMode() != android.media.AudioManager.MODE_NORMAL) { toast("กำลังใช้สายอื่นอยู่ วางสายนั้นก่อน"); return; }
+        if (Calls.get().call(App.DAD) != null) startActivity(new Intent(this, CallActivity.class));
     }
 
     // ---- settings ----
