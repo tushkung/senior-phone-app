@@ -68,6 +68,7 @@ public class App extends Application {
         low();
     }
 
+    private long nextLook;
     private long toldAt; // when the low battery was last spoken of; 0: this level not yet
 
     /** Asked at every change of the battery and every quarter of an hour. */
@@ -75,6 +76,12 @@ public class App extends Application {
 
     private void low() {
         if (charging || battery < 0 || battery > LOW) return;
+        long at = android.os.SystemClock.elapsedRealtime();
+        if (nextLook <= at) { // a clock of its own: the battery is also watched on a phone without any internet link
+            nextLook = at + 900_000;
+            getSystemService(android.app.AlarmManager.class).setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, nextLook,
+                android.app.PendingIntent.getBroadcast(this, 71, new Intent(this, BootReceiver.class).setAction("battery"), android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT));
+        }
         int step = battery <= 5 ? 5 : battery <= 10 ? 10 : LOW;
         boolean fresh = step < warned;
         if (fresh) {
@@ -85,12 +92,12 @@ public class App extends Application {
         }
         // By day again and again until it is plugged in, more often when less is left. At night only the last level, once; the rest waits for the morning.
         long now = android.os.SystemClock.elapsedRealtime(), every = minutes(step == 5 ? 15 : step == 10 ? 30 : 60);
-        if (day() ? toldAt != 0 && now - toldAt < every - every / 8 : step != 5 || !fresh) return; // the clock that asks is not exact
+        if (day() ? toldAt != 0 && now - toldAt < every - every / 8 : step != 5 || toldAt != 0) return; // the clock that asks is not exact
         if (!Store.get(this).speakBattery()) return;
         if (CallHub.busy() || ReminderService.active()) { h.removeCallbacks(again); h.postDelayed(again, 60_000); return; }
         toldAt = now;
         Diary.add("battery said " + step);
-        Voice.notice(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : step == 10 ? "แบตเหลือน้อยแล้ว เสียบสายชาร์จด้วย" : "แบตใกล้หมด เสียบสายชาร์จด้วย");
+        Voice.notice(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : step == 10 ? "แบตเหลือน้อยแล้ว เสียบสายชาร์จด้วย" : "แบตใกล้หมด เสียบสายชาร์จด้วย", () -> !charging);
     }
     private final Runnable again = this::low;
     private long minutes(int m) { return m * (debug && Store.get(this).p.getBoolean("pretendFast", false) ? 1000L : 60_000L); }

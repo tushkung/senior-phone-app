@@ -480,11 +480,11 @@ check('battery bar follows level and plug', battery)
 def battery_voice():
     """Low: said again and again until it is plugged in (a minute lasts a second here), the family is told once for each level."""
     said = lambda n: diary().split('app start')[-1].count(f'battery said {n}\n')
-    def ask(): sh(f'am broadcast -n {PKG}/.BootReceiver -a link'); time.sleep(1)
+    def ask(): sh(f'am broadcast -n {PKG}/.BootReceiver -a battery'); time.sleep(1)
     sh('dumpsys battery set level 60; dumpsys battery set ac 0; dumpsys battery set usb 0; dumpsys battery set wireless 0; dumpsys battery set status 3')
     try:
         prefs(speakBattery=True, pretendVoice=1, pretendDay=True, pretendFast=True); home(); ask(); assert said(20) == 0
-        sh('dumpsys battery set level 15'); assert until(lambda: said(20) == 1, 8), diary(); time.sleep(5); ask(); assert said(20) == 1, 'too often'
+        sh('dumpsys battery set level 15'); assert until(lambda: said(20) == 1, 8), diary(); assert until(lambda: 'notice' in diary().split('battery said 20')[-1], 4), diary(); time.sleep(5); ask(); assert said(20) == 1, 'too often'
         sh('dumpsys battery set level 4'); assert until(lambda: said(5) == 1, 8), diary(); time.sleep(17); ask(); assert until(lambda: said(5) == 2, 4), diary()
         assert diary().split('app start')[-1].count('battery low') == 2, diary()
         sh('dumpsys battery set ac 1'); time.sleep(18); ask(); assert said(5) == 2, 'speaks on while charging'
@@ -691,8 +691,8 @@ def net_setup():
     if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK')
     tap('เชื่อมด้วยรหัสที่พิมพ์'); assert wait('ให้สายเข้าดังได้แน่นอน'); shot('51-family-settings')
     sh('input keyevent BACK'); assert wait('ติดต่อได้ล่าสุด', 45), 'the elder phone did not answer'; time.sleep(1); shot('52-family-home')
-    n = sh('dumpsys notification --noredact').split('mArchive')[0]; n = n[n.rfind(f'pkg={FAM}'):][:5000]
-    assert 'คุณพ่อ แบต ' in n and 'vis=SECRET' in n, n[:2500]; sh('cmd statusbar expand-notifications'); time.sleep(3); shot('52b-family-line'); sh('cmd statusbar collapse'); time.sleep(1)
+    n = [r for r in sh('dumpsys notification --noredact').split('mArchive')[0].split('NotificationRecord(')[1:] if f'pkg={FAM}' in r[:200]]
+    assert any('คุณพ่อ แบต ' in r and 'vis=SECRET' in r for r in n), (len(n), [r[:900] for r in n]); sh('cmd statusbar expand-notifications'); time.sleep(3); shot('52b-family-line'); sh('cmd statusbar collapse'); time.sleep(1)
 check('family app takes the code and sees the other phone', net_setup)
 
 
