@@ -302,8 +302,8 @@ public class CareActivity extends Activity {
         boolean old = Reminders.oldOnes(this);
         group(MEDS, "เตือนกินยา", old ? "การเตือนแบบเดิมหยุดแล้ว ต้องตั้งเวลาใหม่" : on == 0 ? "ยังไม่ได้ตั้ง" : "เปิดอยู่ " + on + " ช่วง" + (unsure > 0 ? "  วันนี้ยังไม่ยืนยัน " + unsure : ""), old || unsure > 0);
         group(SCREEN, "หน้าจอและการกด", (s.lightTheme() ? "พื้นสว่าง" : "พื้นเข้ม") + "  กดค้าง " + s.holdMs() / 1000f + " วินาที", false);
-        group(SOUND, "การโทรและเสียง", (s.autoSpeaker() ? "เปิดลำโพงเอง" : "ไม่เปิดลำโพงเอง") + (Voice.ready() ? "  เสียงไทยพร้อม" : "  ยังไม่มีเสียงไทย"), !Voice.ready());
-        group(SAFETY, "ฉุกเฉินและรหัส", s.real1669() ? "1669 โทรจริง" : "1669 โหมดทดสอบ กดแล้วไม่โทรจริง", !s.real1669());
+        group(SOUND, "การโทรและเสียง", Voice.ready() ? (s.autoSpeaker() ? "เปิดลำโพงเอง" : "ไม่เปิดลำโพงเอง") + "  เสียงไทยพร้อม" : "ยังไม่มีเสียงไทย", !Voice.ready());
+        group(SAFETY, "ฉุกเฉินและรหัส", s.real1669() ? "1669 โทรจริง" : "1669 ยังไม่โทรจริง", !s.real1669());
         group(REPORT, "รายงานปัญหา", "คัดลอกส่งให้ Claude ช่วยแก้", false);
         strong("เสร็จแล้ว กลับหน้าหลัก", this::finish);
     }
@@ -376,14 +376,20 @@ public class CareActivity extends Activity {
         for (String x : l) text(x, 17, false);
     }
 
+    private boolean saveMed(int i, boolean on, int minute, String own) {
+        boolean ok = Reminders.save(this, i, on, minute, own);
+        if (!ok) toast("บันทึกไม่สำเร็จ พื้นที่เครื่องอาจเต็ม การเตือนอาจหายเมื่อปิดเครื่อง");
+        return ok;
+    }
+
     private void medicine(int i) {
         head(Reminders.NAME[i]);
         int at = Reminders.minute(this, i);
         EditText[] own = new EditText[1];
-        check("เปิดเตือนช่วงนี้", Reminders.on(this, i), v -> { Reminders.save(this, i, v, Reminders.minute(this, i), own[0].getText().toString()); page(); });
+        check("เปิดเตือนช่วงนี้", Reminders.on(this, i), v -> { saveMed(i, v, Reminders.minute(this, i), own[0].getText().toString()); page(); });
         text(Reminders.status(this, i), 16, false);
         button("เวลา " + Reminders.clock(at) + " น. (แตะเพื่อเปลี่ยน)", () -> new TimePickerDialog(this, (x, h, m) -> {
-            Reminders.save(this, i, Reminders.on(this, i), h * 60 + m, own[0].getText().toString());
+            saveMed(i, Reminders.on(this, i), h * 60 + m, own[0].getText().toString());
             page();
         }, at / 60, at % 60, true).show());
 
@@ -403,7 +409,7 @@ public class CareActivity extends Activity {
         text("เสียงเตือน", 20, true);
         own[0] = field("ข้อความที่ให้พูด (เว้นว่างไว้ก็ได้)", Reminders.own(this, i), InputType.TYPE_CLASS_TEXT);
         text("ถ้าเว้นว่าง จะพูดว่า " + (Reminders.own(this, i).isEmpty() ? Reminders.text(this, i) : "ข้อความมาตรฐานของช่วงนี้"), 16, false);
-        strong("บันทึกข้อความ", () -> { Reminders.save(this, i, Reminders.on(this, i), Reminders.minute(this, i), own[0].getText().toString()); toast("บันทึกแล้ว"); });
+        strong("บันทึกข้อความ", () -> { if (saveMed(i, Reminders.on(this, i), Reminders.minute(this, i), own[0].getText().toString())) toast("บันทึกแล้ว"); });
         button(s.voiceFile(i).exists() ? "เปลี่ยนไฟล์เสียงที่อัดไว้" : "ใช้เสียงที่อัดไว้แทน", () -> leave(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), VOICE + i));
         if (s.voiceFile(i).exists()) careful("ลบไฟล์เสียง", () -> { s.voiceFile(i).delete(); page(); });
     }

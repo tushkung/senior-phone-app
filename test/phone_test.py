@@ -637,6 +637,15 @@ def reboot():
     shot('13-after-restart')
     adb('emu', 'gsm', 'call', N1); assert wait('รับสาย', 20, True), 'no incoming page after restart'; tap('ไม่รับ')
 section = 1
+
+
+def notch():
+    """The Redmi A1 has a camera in the top edge, and the bar of Android is hidden on our pages."""
+    prefs(more=(1, 2, 3), hold=(1, 2, 3)); o = 'com.android.internal.display.cutout.emulation.tall'
+    sh(f'cmd overlay enable {o}'); time.sleep(4); home(); time.sleep(2); shot('17-notch')
+    b = find('โทรหา หนึ่ง', True); f = find('ไฟฉาย', True); assert b[1] > 90 and f[3] <= 1600, f'{b} {f}'
+    sh(f'cmd overlay disable {o}'); time.sleep(4); home()
+check('page fits below a camera notch', notch)
 check('after a restart our page opens and calls still arrive', reboot)
 section = 0
 check('no crash', lambda: not crashed())

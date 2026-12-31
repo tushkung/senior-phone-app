@@ -146,7 +146,8 @@ final class Reminders {
     }
 
     // ---- settings and alarms ----
-    static void save(Context c, int i, boolean on, int minute, String own) {
+    /** False when the phone could not store it, for example because it is full. */
+    static boolean save(Context c, int i, boolean on, int minute, String own) {
         boolean timing = on != on(c, i) || minute != minute(c, i);
         SharedPreferences.Editor e = p(c).edit();
         e.putBoolean("medOn" + i, on).putInt("medAt" + i, minute).putString("medText" + i, own.trim());
@@ -159,6 +160,7 @@ final class Reminders {
             if (!(day(c, i) == today() && state(c, i) == DONE)) { settle(c, i); put(c, i, passed ? today() : 0, SKIPPED, 0); } // a time that passed today starts tomorrow
         }
         schedule(c, i);
+        return ok;
     }
 
     /** Reminders set in versions before 0.4 had no time of day. They must be set again, and the caregiver is told so until they say it is complete. */

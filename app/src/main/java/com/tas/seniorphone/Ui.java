@@ -156,20 +156,30 @@ final class Ui {
         return p;
     }
 
-    /** Full screen root with system bar insets handled. */
+    /**
+     * Full screen root with system bar insets handled. On the elder's pages the bar of Android with its clock and small icons is hidden:
+     * less to look at, and a stray swipe only shows it for a moment. The caregiver's pages keep it.
+     */
     static void setRoot(Activity a, View v, int bg) {
         FrameLayout f = new FrameLayout(a);
         f.setBackgroundColor(bg);
         f.addView(v, new FrameLayout.LayoutParams(-1, -1));
         f.setOnApplyWindowInsetsListener((x, in) -> {
-            x.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+            x.setPadding(in.getSystemWindowInsetLeft(), Math.max(in.getSystemWindowInsetTop(), in.getDisplayCutout() == null ? 0 : in.getDisplayCutout().getSafeInsetTop()), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             return in;
         });
         a.setContentView(f);
         a.getWindow().setStatusBarColor(bg);
         a.getWindow().setNavigationBarColor(bg);
         boolean lightBg = Color.luminance(bg) > 0.5f;
-        a.getWindow().getDecorView().setSystemUiVisibility(lightBg ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        boolean elder = !(a instanceof CareActivity || a instanceof DialActivity);
+        if (elder) { // our background also fills the strip beside the camera
+            android.view.WindowManager.LayoutParams w = a.getWindow().getAttributes();
+            w.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            a.getWindow().setAttributes(w);
+        }
+        a.getWindow().getDecorView().setSystemUiVisibility((lightBg ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0)
+            | (elder ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0));
         f.requestApplyInsets();
     }
 
