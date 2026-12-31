@@ -41,7 +41,20 @@ public class SeniorInCallService extends InCallService {
         if (ringing == null || ringing == muted) ringer.stop(); else ringer.start(ringing, talking);
     }
 
+    /** A number nobody knows does not ring and shows nothing; the one who looks after the phones is told who it was. */
+    private boolean silenced(Call c) {
+        Call.Details d = c.getDetails();
+        if (c.getState() != Call.STATE_RINGING || d == null || d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED) || d.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE)) return false;
+        String n = CallHub.number(c);
+        if (!Store.get(this).stranger(n)) return false;
+        Diary.add("unknown caller silenced");
+        c.reject(false, null);
+        Trouble.tell(this, n.isEmpty() ? "มีสายไม่แสดงเบอร์โทรหาคุณพ่อ เครื่องไม่ได้ดัง" : "เบอร์ไม่รู้จัก " + PhoneNum.normalize(n) + " โทรหาคุณพ่อ เครื่องไม่ได้ดัง", 1);
+        return true;
+    }
+
     @Override public void onCallAdded(Call c) {
+        if (silenced(c)) { CallHub.service = this; return; }
         CallHub.service = this;
         CallHub.lastFailed = CallHub.lastBusy = false;
         Dialer.added(c);
@@ -54,6 +67,7 @@ public class SeniorInCallService extends InCallService {
     }
 
     @Override public void onCallRemoved(Call c) {
+        if (!CallHub.calls.contains(c)) return; // it was silenced and never shown
         c.unregisterCallback(cb);
         CallHub.calls.remove(c);
         DisconnectCause d = c.getDetails() == null ? null : c.getDetails().getDisconnectCause();
@@ -149,7 +163,7 @@ public class SeniorInCallService extends InCallService {
         Store.Person p = Store.get(this).byNumber(CallHub.number(c));
         PendingIntent open = PendingIntent.getActivity(this, 1, new Intent(this, InCallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, loud ? "incoming" : "ongoing")
-            .setSmallIcon(R.drawable.ic_phone).setContentTitle(p == null ? "ไม่รู้จัก" : p.name)
+            .setSmallIcon(R.drawable.ic_phone).setContentTitle(p != null ? p.name : Store.get(this).friendly(CallHub.number(c)) != null ? Store.get(this).friendly(CallHub.number(c)) : "ไม่รู้จัก")
             .setContentText(ringing != null ? "โทรเข้ามา" : "กำลังโทร").setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_CALL);
         if (ringing != null) {
             if (loud) b.setFullScreenIntent(open, true);

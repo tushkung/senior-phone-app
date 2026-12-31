@@ -82,7 +82,7 @@ public class InCallActivity extends Activity {
         if (!sameButtons) shown = SystemClock.elapsedRealtime();
 
         Store.Person p = Store.get(this).byNumber(lastNumber);
-        String who = p != null ? p.name : PhoneNum.same(lastNumber, Dialer.EMERGENCY) ? "1669" : lastNumber.isEmpty() ? "ไม่รู้จัก" : "ไม่รู้จัก\n" + lastNumber;
+        String who = p != null ? p.name : Store.get(this).friendly(lastNumber) != null ? Store.get(this).friendly(lastNumber) : PhoneNum.same(lastNumber, Dialer.EMERGENCY) ? "1669" : lastNumber.isEmpty() ? "ไม่รู้จัก" : "ไม่รู้จัก\n" + lastNumber;
         LinearLayout root = u.col();
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(u.dp(26), u.dp(18), u.dp(26), u.dp(18));

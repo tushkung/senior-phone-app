@@ -437,6 +437,18 @@ public class CareActivity extends Activity {
         check("เปิดลำโพงเองทุกสาย", s.autoSpeaker(), v -> s.p.edit().putBoolean("autoSpeaker", v).apply());
         check("พูดชื่อคนโทรเข้า", s.speakCaller(), v -> s.p.edit().putBoolean("speakCaller", v).apply());
         check("เตือนแบตเตอรี่ด้วยเสียง", s.speakBattery(), v -> s.p.edit().putBoolean("speakBattery", v).apply());
+        check("เบอร์ไม่รู้จัก ไม่ให้ดัง แล้วแจ้งผู้ดูแลแทน", s.onlyKnown(), v -> { s.p.edit().putBoolean("onlyKnown", v).apply(); });
+        if (s.onlyKnown() && Trouble.to(this) < 0) text("ยังไม่ได้เชื่อมกับเครื่องผู้ดูแล จึงยังดังทุกเบอร์", 15, false);
+        text("เบอร์อื่นที่ให้ดังได้ เช่น โรงพยาบาล ใส่บรรทัดละ 1 เบอร์: ชื่อ แล้วตามด้วยเบอร์", 15, false);
+        EditText other = field("โรงพยาบาล 045000000", s.p.getString("okNumbers", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        button("บันทึกเบอร์เหล่านี้", () -> {
+            for (String line : other.getText().toString().split("\n")) {
+                java.util.regex.Matcher m = Store.OTHER.matcher(line);
+                if (!line.trim().isEmpty() && (!m.find() || PhoneNum.normalize(m.group()).length() < 3 || m.find())) { toast("บรรทัดนี้ยังไม่ถูก: " + line.trim()); return; }
+            }
+            s.p.edit().putString("okNumbers", other.getText().toString().trim()).apply();
+            toast("บันทึกแล้ว");
+        });
         if (!Voice.ready()) {
             text("เครื่องนี้ยังไม่มีเสียงพูดภาษาไทย ต่อ Wi-Fi แล้วกดปุ่มนี้ เลือกภาษาไทยเพื่อดาวน์โหลด", 16, false);
             strong("ติดตั้งเสียงพูดภาษาไทย", () -> leave(new Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), 0));

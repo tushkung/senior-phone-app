@@ -57,12 +57,17 @@ final class Dialer {
     }
 
     /** Never held back by the guards for normal calls. */
-    static boolean emergency(Activity a) { return Store.get(a).real1669() && place(a, EMERGENCY); }
+    static boolean emergency(Activity a) {
+        if (!Store.get(a).real1669()) return false;
+        Store.get(a).helpCalled();
+        return place(a, EMERGENCY);
+    }
 
     /** Fallback: the phone app that came with the device, never this app again. */
     static boolean systemDialer(Activity a, String number) {
         String pkg = a.getSystemService(TelecomManager.class).getSystemDialerPackage();
         if (pkg == null || pkg.equals(a.getPackageName())) return false;
+        if (EMERGENCY.equals(number)) Store.get(a).helpCalled();
         try {
             a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).setPackage(pkg));
             return true;

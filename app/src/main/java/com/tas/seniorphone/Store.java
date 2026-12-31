@@ -76,6 +76,35 @@ final class Store {
         return hit;
     }
 
+    boolean onlyKnown() { return p.getBoolean("onlyKnown", true); }
+
+    /** The name of a number that is not a person on the page but may ring, such as a hospital. Null: not one of them. Each line: name, number. */
+    String friendly(String n) {
+        for (String line : p.getString("okNumbers", "").split("\n")) {
+            java.util.regex.Matcher m = OTHER.matcher(line);
+            if (!m.find() || !PhoneNum.same(m.group(), n)) continue;
+            String name = (line.substring(0, m.start()) + line.substring(m.end())).replaceAll("[:,]", " ").trim();
+            return name.isEmpty() ? m.group().trim() : name;
+        }
+        return null;
+    }
+    static final java.util.regex.Pattern OTHER = java.util.regex.Pattern.compile("\\+?[0-9][0-9 -]*[0-9]");
+
+    /** Also true when two people share the number: then no face is shown, but it must ring. */
+    private boolean known(String n) {
+        for (int i = 0; i < PEOPLE; i++) if (person(i).on && PhoneNum.same(person(i).number, n)) return true;
+        return friendly(n) != null || PhoneNum.same(n, Dialer.EMERGENCY);
+    }
+
+    /** After a call for help the ambulance calls back from numbers nobody knows: everything rings for six hours. */
+    void helpCalled() { p.edit().putLong("openFrom", System.currentTimeMillis()).commit(); }
+
+    /** Must this call stay silent? Only when somebody is linked who will be told about it. */
+    boolean stranger(String n) {
+        long since = System.currentTimeMillis() - p.getLong("openFrom", 0);
+        return onlyKnown() && !known(n) && Math.abs(since) > 6 * 3_600_000L && Trouble.to(c) >= 0;
+    }
+
     boolean lightTheme() { return p.getBoolean("light", false); }
     boolean autoSpeaker() { return p.getBoolean("autoSpeaker", true); }
     boolean speakCaller() { return p.getBoolean("speakCaller", true); }

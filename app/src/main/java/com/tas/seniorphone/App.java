@@ -94,12 +94,18 @@ public class App extends Application {
         long now = android.os.SystemClock.elapsedRealtime(), every = minutes(step == 5 ? 15 : step == 10 ? 30 : 60);
         if (day() ? toldAt != 0 && now - toldAt < every - every / 8 : step != 5 || toldAt != 0) return; // the clock that asks is not exact
         if (!Store.get(this).speakBattery()) return;
-        if (CallHub.busy() || ReminderService.active()) { h.removeCallbacks(again); h.postDelayed(again, 60_000); return; }
-        toldAt = now;
-        Diary.add("battery said " + step);
-        Voice.notice(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : step == 10 ? "แบตเหลือน้อยแล้ว เสียบสายชาร์จด้วย" : "แบตใกล้หมด เสียบสายชาร์จด้วย", () -> !charging);
+        if (CallHub.busy() || ReminderService.active()) { later(); return; }
+        if (now < sayingUntil) return;
+        sayingUntil = now + 3000;
+        Voice.notice(step == 5 ? "แบตจะหมดแล้ว เสียบสายชาร์จเดี๋ยวนี้" : step == 10 ? "แบตเหลือน้อยแล้ว เสียบสายชาร์จด้วย" : "แบตใกล้หมด เสียบสายชาร์จด้วย", () -> !charging, done -> {
+            if (!done) { later(); return; } // it was cut off: not counted as said
+            toldAt = now;
+            Diary.add("battery said " + step);
+        });
     }
     private final Runnable again = this::low;
+    private long sayingUntil;
+    private void later() { h.removeCallbacks(again); h.postDelayed(again, 60_000); }
     private long minutes(int m) { return m * (debug && Store.get(this).p.getBoolean("pretendFast", false) ? 1000L : 60_000L); }
 
     /** Plugging in is answered at any hour, because the phone is often charged at bedtime. */

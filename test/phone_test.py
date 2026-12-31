@@ -770,6 +770,20 @@ check('a refused internet call is not repeated by SIM', refused)
 hang_all()
 
 
+def only_known():
+    """A number nobody knows is silent here and told to the main phone; a hospital from the list rings by its name."""
+    def told(): return any(f'เบอร์ไม่รู้จัก {STRANGER}' in r for r in sh('dumpsys notification --noredact').split('mArchive')[0].split('NotificationRecord('))
+    home(); adb('logcat', '-c', '-b', 'main'); adb('emu', 'gsm', 'call', STRANGER)
+    assert until(told, 20), diary(); assert not calls() and not find('รับสาย') and find('โทรหา หนึ่ง') and 'ring' not in trace(), trace(); shot('57f-elder-stays-quiet')
+    adb('emu', 'gsm', 'call', N1); assert wait('รับสาย', 15, True), 'a known number does not ring any more'; tap('ไม่รับ'); assert until(lambda: not calls()), calls()
+    same = dict(more=(1, 2, 3), hold=(1, 2, 3), link0=LINK, link1=LINK2, server=SERVER, alias0='ชื่อเล่น')
+    prefs(okNumbers=f'โรงพยาบาล {STRANGER[:3]}-{STRANGER[3:]}', **same); home(); adb('emu', 'gsm', 'call', STRANGER)
+    assert wait('รับสาย', 15, True), 'the hospital does not ring'; assert find('โรงพยาบาล'); shot('57g-elder-hospital'); tap('ไม่รับ'); assert until(lambda: not calls()), calls()
+    prefs(**same); home(); assert until(lambda: 'net online' in diary().split('app start')[-1], 25), diary()
+check('only known numbers ring, others are told to the main phone', only_known)
+hang_all()
+
+
 def sim_takes_over():
     sh(f'am force-stop {FAM}'); home(); tap('โทรหา หนึ่ง')
     assert until(lambda: 'net ended OFFLINE' in diary().split('net dial asked')[-1], 30), diary()

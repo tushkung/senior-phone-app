@@ -125,8 +125,8 @@ final class Voice {
     static void hint(String text) { if (!CallHub.busy() && !ReminderService.active()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY); }
 
     /** One soft note first, so that the words are not missed. It is not the bell of the medicine and not the ringtone. */
-    static void notice(String text, java.util.function.BooleanSupplier still) {
-        if (!ready()) { chime(); return; }
+    static void notice(String text, java.util.function.BooleanSupplier still, java.util.function.Consumer<Boolean> said) {
+        if (!ready()) { chime(); said.accept(true); return; }
         try { // the phone may be asleep: the words must not break off
             app.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "senior:notice").acquire(12_000);
         } catch (RuntimeException e) { /* it speaks when it wakes up */ }
@@ -135,7 +135,12 @@ final class Voice {
             t.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 250);
             MAIN.postDelayed(t::release, 600);
         } catch (RuntimeException e) { /* the words follow all the same */ }
-        MAIN.postDelayed(() -> { if (still.getAsBoolean()) { Diary.add("notice"); hint(text); } }, 750); // it may have been plugged in during the note
+        MAIN.postDelayed(() -> { // during the note it may have been plugged in, or somebody may call
+            if (!still.getAsBoolean()) return;
+            boolean free = !CallHub.busy() && !ReminderService.active();
+            if (free) { Diary.add("notice"); hint(text); }
+            said.accept(free);
+        }, 750);
     }
 
     static void stop() {

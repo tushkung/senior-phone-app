@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
         TextView t = k.text("แจ้งปัญหา " + Trouble.time((long) all.get(0)[0]), 17, 0xFF7C2D12, true), w = k.text(text, 16, 0xFF7C2D12, false);
         t.setGravity(Gravity.CENTER);
         w.setGravity(Gravity.CENTER);
+        android.text.util.Linkify.addLinks(w, java.util.regex.Pattern.compile("(?<![0-9])0[0-9]{8,9}(?![0-9])"), "tel:"); // a number that did not ring there can be called back from here
         c.addView(t);
         c.addView(w, k.wide(4));
         c.addView(k.button("✓  รับทราบ", 0, Kit.WHITE, 0xFF7C2D12, 0xFFFDBA74, 17, false, () -> { Trouble.seen(app, text); page(); }), k.wide(12));
