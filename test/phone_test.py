@@ -490,6 +490,7 @@ def battery_voice():
         sh('dumpsys battery set ac 1'); time.sleep(18); ask(); assert said(5) == 2, 'speaks on while charging'
     finally: sh('dumpsys battery reset')
 check('low battery is said again until plugged in', battery_voice)
+if PART == 2: import sys; sys.exit(0)
 
 
 def awake(): return 'mWakefulness=Awake' in sh('dumpsys power')
