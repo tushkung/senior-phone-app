@@ -8,6 +8,8 @@ OUT = 'shots'
 os.makedirs(OUT, exist_ok=True)
 N1, N2, N3, N4, STRANGER = '0800000001', '0800000002', '0800000003', '0800000004', '0899999999'
 results = []
+PART = int(os.environ.get('PART', '0'))  # the tests run on two phones at once: 1 calls, 2 battery, medicine, settings; 0 runs everything
+section = 0
 
 
 def adb(*a, ok=True, t=60):
@@ -79,6 +81,7 @@ def until(f, sec=12):
 
 
 def check(name, f):
+    if section and PART and section != PART: return
     try:
         r = f()
         good = r is None or bool(r)
@@ -196,13 +199,19 @@ def import_setup():
     assert two['num0'] == N4 and two['pic0'] == '' and pics() == [], f'old face kept: {two} {pics()}'
 
 
+section = 1
 check('caregiver PIN and one-file setup', import_setup)
+section = 0
 prefs()
 print(sh(f'cmd role add-role-holder android.app.role.DIALER {PKG}; cmd role add-role-holder android.app.role.HOME {PKG}'))
+time.sleep(2)
 check('gets the phone app role', lambda: holds('DIALER'))
 check('gets the home role', lambda: holds('HOME'))
 check('home button opens our page', home)
 shot('01-home-A')
+
+
+section = 1
 
 
 def all_visible():
@@ -439,6 +448,9 @@ check('one person in front, three behind, everything but him needs a hold', fami
 hang_all()
 
 
+section = 2
+
+
 def battery():
     prefs(more=(1, 2, 3), hold=(1, 2, 3), speakBattery=True); home()
     try:
@@ -614,6 +626,7 @@ def report():
 check('the problem report helps and gives nobody away', report)
 
 
+section = 0
 check('no crash before the restart', lambda: not crashed())
 
 
@@ -623,7 +636,9 @@ def reboot():
     assert wait('โทรหา หนึ่ง', 60), 'not on our page after restart'
     shot('13-after-restart')
     adb('emu', 'gsm', 'call', N1); assert wait('รับสาย', 20, True), 'no incoming page after restart'; tap('ไม่รับ')
+section = 1
 check('after a restart our page opens and calls still arrive', reboot)
+section = 0
 check('no crash', lambda: not crashed())
 print('\n'.join(crashed()))
 with open(f'{OUT}/results.txt', 'w') as f:
