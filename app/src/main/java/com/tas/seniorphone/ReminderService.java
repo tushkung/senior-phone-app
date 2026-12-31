@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.IBinder;
@@ -29,7 +28,9 @@ public class ReminderService extends Service {
     private MediaPlayer mp;
     private int which = -1, left, lastStart;
     private boolean asking; // the page asks "did you?" instead of showing what to take
-    private boolean told; // the words "take it" were used up for this dose
+    private boolean chimed, told; // the bell before the words was heard; the family recording began
+    private int rings;
+    private static final int BELL = 0, RECORDING = 1, ALONE = 2;
     private boolean badFile;
     private static long round; // one number per time a reminder starts
     private final Runnable play = this::playOnce;
@@ -114,11 +115,11 @@ public class ReminderService extends Service {
         }
         if (i == null) { which = -1; stopSelfResult(lastStart); return; }
         which = i;
-        told = n > 1;
-        left = i >= TEST || !told && !Voice.ready() ? 1 : 2; // without a voice the first sound is not repeated: he could take it for a second dose
+        asking = n > 1; // the words, the picture and the bell change together
+        told = chimed = false;
+        left = asking ? 2 : 1; // "take it" is said once, a question twice
         badFile = false;
         round++;
-        asking = told;
         foreground(i, false);
         try { startActivity(page(i)); } catch (RuntimeException e) { /* the pop-up below opens it */ }
         popped = false;
@@ -138,34 +139,45 @@ public class ReminderService extends Service {
         h.removeCallbacks(play);
         release();
         int i = which % TEST;
-        boolean test = which >= TEST, recorded = !test && !told && !badFile && Store.get(this).voiceFile(i).exists();
+        boolean test = which >= TEST, recorded = !test && !asking && !badFile && Store.get(this).voiceFile(i).exists();
+        if (!test && !chimed && (recorded || Voice.ready())) {
+            chimed = true;
+            if (start(bell(), BELL)) return;
+        }
         if (!recorded && Voice.ready()) {
-            String said = test ? Reminders.trial(i) : told ? Reminders.again(i) : Reminders.text(this, i);
+            String said = test ? Reminders.trial(i) : asking ? Reminders.again(i) : Reminders.text(this, i);
             Voice.say(said, AudioAttributes.USAGE_ALARM);
-            App.trace(test ? "trial" : told ? "again" : "first");
-            told = true;
+            App.trace(test ? "trial" : asking ? "again" : "first");
             h.postDelayed(play, Voice.longest(said) + 8_000); // after the voice had its chance to fail
             return;
         }
-        if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(i)))) return;
+        if (recorded && start(Uri.fromFile(Store.get(this).voiceFile(i)), RECORDING)) return;
         if (test) { h.postDelayed(play, 5_000); return; } // no voice to say that it is a trial: stay silent
-        Uri tone = RingtoneManager.getDefaultUri(told ? RingtoneManager.TYPE_NOTIFICATION : RingtoneManager.TYPE_ALARM);
-        if (tone == null || !start(tone)) h.postDelayed(play, 15_000);
+        rings = 3;
+        if (!start(bell(), ALONE)) h.postDelayed(play, 15_000);
     }
 
-    private boolean start(Uri u) {
-        boolean recordedNow = "file".equals(u.getScheme());
+    /** Two bells of our own, so the question never sounds like the order, whatever tones the phone is set to. */
+    private Uri bell() { return Uri.parse("android.resource://" + getPackageName() + "/" + (asking ? R.raw.question : R.raw.medicine)); }
+
+    private boolean start(Uri u, int kind) {
         mp = new MediaPlayer();
         try {
             mp.setAudioAttributes(ALARM);
             mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             mp.setDataSource(this, u);
-            mp.setOnPreparedListener(x -> { if (x != mp) return; if (recordedNow) told = true; x.start(); });
-            mp.setOnCompletionListener(x -> { if (x == mp) { h.removeCallbacks(play); h.postDelayed(play, 10_000); } });
+            mp.setOnPreparedListener(x -> { if (x != mp) return; if (kind == RECORDING) told = true; x.start(); });
+            mp.setOnCompletionListener(x -> {
+                if (x != mp) return;
+                if (kind == ALONE && --rings > 0) { x.start(); return; }
+                h.removeCallbacks(play);
+                if (kind == BELL) sound(); else h.postDelayed(play, 10_000);
+            });
             mp.setOnErrorListener((x, w, e) -> {
                 if (x != mp) return true;
                 h.removeCallbacks(play);
-                if (!badFile && recordedNow) { badFile = true; sound(); } // broken recording: Thai voice or tone now
+                if (kind == RECORDING && !told) { badFile = true; sound(); } // broken recording: Thai voice or bell now
+                else if (kind == BELL) sound();
                 else { release(); h.postDelayed(play, 5_000); }
                 return true;
             });

@@ -531,7 +531,7 @@ def medicine():
     assert wait('กินแล้ว', 160, True), 'did not appear'
     assert until(lambda: 'again' in trace(), 240), f'no repeat {trace()}'
     assert 'first' not in trace()[trace().index('again'):], trace()
-    assert wait('ถามว่าทำแล้วหรือยัง', 60), 'the repeat still looks like an order'; shot('42-medicine-asking')
+    assert find('ถามว่าทำแล้วหรือยัง'), 'the words ask, but the picture still orders'; shot('42-medicine-asking')
     tap('ไม่แน่ใจ โทรหา หนึ่ง'); assert until(calls), 'help button did not call'; tap('วางสาย'); assert until(lambda: not calls()), calls()
     assert wait('กินแล้ว', 60, True), 'not asked again after the help call'
     time.sleep(1); tap('กินแล้ว'); time.sleep(2)
