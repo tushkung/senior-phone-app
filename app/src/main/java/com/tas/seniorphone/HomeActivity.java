@@ -59,7 +59,7 @@ public class HomeActivity extends Activity {
         if (more) h.postDelayed(firstPage, 60_000);
     }
 
-    @Override public void onUserInteraction() { super.onUserInteraction(); waitAgain(); brighten(); }
+    @Override public void onUserInteraction() { super.onUserInteraction(); brighten(); }
 
     /** On the charger this page stays lit, so the buttons are always there; at night it goes dark but readable. */
     private void lamp() {
@@ -76,7 +76,9 @@ public class HomeActivity extends Activity {
         }
     }
 
+    /** The page was touched: light, and all waiting starts over. */
     private void brighten() {
+        waitAgain();
         h.removeCallbacks(dimmer);
         dimSoon = false;
         dim(false);

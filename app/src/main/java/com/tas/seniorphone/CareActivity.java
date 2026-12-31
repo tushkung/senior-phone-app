@@ -294,7 +294,7 @@ public class CareActivity extends Activity {
         return "รุ่น: " + Build.MODEL + " / Android " + Build.VERSION.RELEASE
             + "\nแอปเวอร์ชัน: " + version()
             + "\nแบตเตอรี่: " + App.battery + "%" + (App.charging ? " กำลังชาร์จ" : "")
-            + "\nเซ็นเซอร์ปลุกจอ: " + wakeSensors()
+            + "\nเซ็นเซอร์แบบ Wake-up: " + wakeSensors()
             + "\nซิม: " + (sim == TelephonyManager.SIM_STATE_READY ? "พร้อม" : "ไม่พร้อม (" + sim + ")")
             + "\nโหมดเครื่องบิน: " + (plane ? "เปิดอยู่ ต้องปิด" : "ปิด")
             + "\nสิทธิ์โทรออก: " + (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED ? "ได้แล้ว" : "ยังไม่ได้ ให้ตั้งเป็นแอปโทรศัพท์หลัก")
