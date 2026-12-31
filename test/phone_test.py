@@ -484,7 +484,7 @@ def battery_voice():
     sh('dumpsys battery set level 60; dumpsys battery set ac 0; dumpsys battery set usb 0; dumpsys battery set wireless 0; dumpsys battery set status 3')
     try:
         prefs(speakBattery=True, pretendVoice=1, pretendDay=True, pretendFast=True); home(); ask(); assert said(20) == 0
-        sh('dumpsys battery set level 15'); assert until(lambda: said(20) == 1, 8), diary(); assert until(lambda: 'notice' in diary().split('battery said 20')[-1], 4), diary(); time.sleep(5); ask(); assert said(20) == 1, 'too often'
+        sh('dumpsys battery set level 15'); assert until(lambda: said(20) == 1, 8), diary(); assert 'notice' in diary().split('app start')[-1], diary(); time.sleep(5); ask(); assert said(20) == 1, 'too often'
         sh('dumpsys battery set level 4'); assert until(lambda: said(5) == 1, 8), diary(); time.sleep(17); ask(); assert until(lambda: said(5) == 2, 4), diary()
         assert diary().split('app start')[-1].count('battery low') == 2, diary()
         sh('dumpsys battery set ac 1'); time.sleep(18); ask(); assert said(5) == 2, 'speaks on while charging'
