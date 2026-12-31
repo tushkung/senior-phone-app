@@ -82,6 +82,7 @@ public class App extends Application implements Calls.Listener {
 
     @Override public void changed(int peer, Calls.State s) {
         with = peer;
+        later.removeCallbacks(bySim); // any new call makes the SIM call of the last one void
         if (debug) android.util.Log.i("SeniorNet", s.name());
         LinkService.show(this);
         redraw();

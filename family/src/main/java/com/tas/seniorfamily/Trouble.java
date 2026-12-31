@@ -20,7 +20,7 @@ import org.json.JSONObject;
  */
 final class Trouble {
     private Trouble() {}
-    private static final long SILENT = 45 * 60_000L;
+    private static final long SILENT = 45 * 60_000L, AGAIN = 12 * 3_600_000L; // still gone after half a day: told once more, also when the first was put away
     private static final String LOST = "ขาดการติดต่อตั้งแต่";
     private static boolean sending;
 
@@ -116,8 +116,9 @@ final class Trouble {
         if (!a.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(a.getPackageName())) local(a, "แอปโทรหาพ่ออาจถูกหยุดตอนปิดจอ", 24);
         // Only a question that was sent while this phone was online, and stayed without an answer, counts.
         long seen = a.p.getLong("seen", 0), asked = a.p.getLong("probe", 0);
-        if (main(a) && Calls.get().online() && seen > 0 && seen < asked && System.currentTimeMillis() - seen > SILENT && !a.p.getBoolean("lost", false)) {
-            a.p.edit().putBoolean("lost", true).apply();
+        if (main(a) && Calls.get().online() && seen > 0 && seen < asked && System.currentTimeMillis() - seen > SILENT && (!a.p.getBoolean("lost", false) || System.currentTimeMillis() - a.p.getLong("lostTold", 0) > AGAIN)) {
+            for (Object[] x : open(a)) if (((String) x[1]).contains(LOST)) seen(a, (String) x[1]);
+            a.p.edit().putBoolean("lost", true).putLong("lostTold", System.currentTimeMillis()).apply();
             show(a, "เครื่อง" + a.dad() + LOST + " " + time(seen) + " อาจแบตหมด ปิดเครื่อง หรือเน็ตบ้านหลุด ลองโทรผ่านซิมดูก่อน", System.currentTimeMillis());
         }
         a.p.edit().putLong("probe", Calls.get().online() ? System.currentTimeMillis() : 0).apply();

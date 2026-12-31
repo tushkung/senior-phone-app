@@ -725,18 +725,18 @@ def second():
     import fake_ntfy; f = f'/data/data/{FAM}/shared_prefs/family.xml'
     def put(*rows):
         sh(f'input keyevent HOME; am force-stop {FAM}'); time.sleep(1)
-        sh(f"sed -i -E '/name=.(name2|number2|link2|host2)./d; s#</map>#{''.join(rows)}</map>#' {f}"); sh(f'am start -n {FAM}/.MainActivity'); assert wait('โทรหาคุณพ่อ')
+        sh(f"sed -i -E 's#<string name=.(name2|number2|link2).>[^<]*</string>##g; s#<boolean name=.host2.[^>]*>##; s#</map>#{''.join(rows)}</map>#' {f}"); sh(f'am start -n {FAM}/.MainActivity'); assert wait('โทรหาคุณพ่อ')
     who = f'<string name="name2">มะลิ</string><string name="number2">{N2}</string>'
-    put(who); net_clear(); shot('57c-family-two'); tap('โทรหามะลิ'); assert until(by_sim, 8), f'{net_log()} {calls()}'; hang_all()
-    put(who, f'\\n<string name="link2">{LINK2}</string>'); time.sleep(5); net_clear(); tap('โทรหามะลิ')
+    put(who); net_clear(); shot('57c-family-two'); tap('โทรหามะลิ'); assert until(by_sim, 8), f'{net_log()} {calls()}'; assert N2 in sh('dumpsys telephony.registry') + adb('emu', 'gsm', 'list'), 'the SIM called somebody else'; hang_all()
+    put(who, f'<string name="link2">{LINK2}</string>'); time.sleep(5); net_clear(); tap('โทรหามะลิ')
     assert wait('ไม่รับ', 20, True), f'{net_log()} {diary()}'; assert find('สอง'), 'the wrong caller is shown'
     tap('รับสาย'); assert until(lambda: 'TALKING' in net_log(), 25), f'{net_log()} {diary()}'
     sh(f'am start -n {FAM}/.CallActivity'); assert wait('คุยผ่านเน็ต', 8) and find('มะลิ'), 'the wrong name'; shot('57d-family-second-talking'); tap('วางสาย'); assert until(lambda: not calls(), 10), calls()
-    mine = code(); put(who, f'\\n<string name="link2">{mine}</string><boolean name="host2" value="true" />')
+    mine = code(); put(who, f'<string name="link2">{mine}</string><boolean name="host2" value="true" />')
     assert until(lambda: box(mine, True) in fake_ntfy.read, 15), 'the maker of the code does not read its box'; assert box(mine, False) not in fake_ntfy.read and box(LINK, False) in fake_ntfy.read
     sh(f'am start -n {FAM}/.MainActivity'); tap('ตั้งค่า')
     for _ in range(6):
-        if find('วางรหัสจากคนที่สอง') or find('เลิกโทรผ่านเน็ตกับ'): break
+        if find('วางรหัสจากคนที่สอง') or find('ลบคนที่สอง'): break
         sh('input swipe 300 1100 300 300 300'); time.sleep(1)
     shot('57e-family-second-settings'); assert find('ส่งรหัสให้คนที่สองอีกครั้ง'); put('')
 check('a second person on the family phone', second)

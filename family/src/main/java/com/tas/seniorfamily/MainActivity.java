@@ -225,7 +225,16 @@ public class MainActivity extends Activity {
             : "ใส่แค่ชื่อกับเบอร์ก็โทรผ่านซิมได้ ถ้าอยากโทรผ่านเน็ต ให้เครื่องหนึ่งส่งรหัส อีกเครื่องวางรหัส", 15, Kit.SOFT, false), k.wide(12));
         if (!on || mine) r.addView(k.button(on ? "ส่งรหัสให้คนที่สองอีกครั้ง" : "ส่งรหัสให้คนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, this::share), k.wide(8));
         if (!on) r.addView(k.button("วางรหัสจากคนที่สอง", 0, Kit.WHITE, Kit.INK, 0xFF94A3B8, 17, false, this::pasteSecond), k.wide(8));
-        else r.addView(k.button("เลิกโทรผ่านเน็ตกับคนที่สอง", 0, Kit.WHITE, 0xFFB91C1C, 0xFFB91C1C, 16, false, () -> { keep(); app.p.edit().remove("link2").remove("host2").commit(); app.refresh(); page(); }), k.wide(8));
+        // Code, name, number and picture go together, so the code of one person never stays with the number of another.
+        if (app.second()) r.addView(k.button("ลบคนที่สอง", 0, Kit.WHITE, 0xFFB91C1C, 0xFFB91C1C, 16, false, () -> new AlertDialog.Builder(this).setTitle("ลบคนที่สอง?")
+            .setMessage("ชื่อ เบอร์ รูป และการเชื่อมของคนนี้จะถูกลบ").setNegativeButton("ไม่", null).setPositiveButton("ลบ", (d, w) -> {
+                name2 = number2 = null;
+                keep();
+                app.p.edit().remove("link2").remove("host2").remove("name2").remove("number2").commit();
+                if (!app.face(App.SECOND).delete()) android.util.Log.i("SeniorNet", "no picture");
+                app.refresh();
+                page();
+            }).show()), k.wide(8));
     }
 
     private void share() {
