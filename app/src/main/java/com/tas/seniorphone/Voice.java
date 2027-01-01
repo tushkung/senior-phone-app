@@ -24,21 +24,46 @@ final class Voice {
     private static Context app;
     private static long failedAt = -RETRY;
 
+    private static final String GOOGLE = "com.google.android.tts";
+    private static boolean sure, other; // sure: the phone itself says this voice is installed; other: use the phone's own choice of engine instead
+    private static String state = "starting";
+    private static Runnable told;
+
     static void init(Context c) {
         app = c.getApplicationContext();
         if (tts != null) return;
-        tts = new TextToSpeech(app, s -> MAIN.post(() -> {
-            if (tts == null) return;
-            if (s != TextToSpeech.SUCCESS) { tts.shutdown(); tts = null; return; } // check() starts it again
+        started = false;
+        TextToSpeech[] mine = new TextToSpeech[1];
+        // The button for the Thai voice opens Google's speech app. The phone may speak with another one by default, which then knows nothing of it.
+        String engine = other || !has(GOOGLE) ? null : GOOGLE;
+        mine[0] = tts = new TextToSpeech(app, s -> MAIN.post(() -> {
+            if (tts == null || tts != mine[0]) return;
+            if (s != TextToSpeech.SUCCESS) { state = "engine error " + s; tts.shutdown(); tts = null; second(engine); return; }
             started = true;
-            check();
+            look(engine);
+            if (!ready && second(engine)) return;
             tts.setSpeechRate(0.9f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { MAIN.post(() -> { if (id.equals(now)) await(length); }); }
                 @Override public void onDone(String id) { MAIN.post(() -> { if (id.equals(now)) ended(); }); }
                 @Override public void onError(String id) { MAIN.post(() -> { if (id.equals(now)) failed(); }); }
             });
-        }));
+            tell();
+        }), engine);
+    }
+
+    /** Google's engine has no Thai voice: once more with the engine the phone uses by itself. */
+    private static boolean second(String engine) {
+        if (engine == null) { tell(); return false; }
+        other = true;
+        if (tts != null) { tts.shutdown(); tts = null; }
+        init(app);
+        return true;
+    }
+
+    private static void tell() { Runnable t = told; told = null; if (t != null) t.run(); }
+    private static boolean has(String pkg) {
+        try { return app.getPackageManager().getApplicationInfo(pkg, 0).enabled; } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
     }
 
     /** Test phones have no voice at all: there a sentence is two seconds of silence. mode 2 lets it fail. Never in the released app. */
@@ -47,25 +72,42 @@ final class Voice {
 
     static boolean ready() { return pretend() || ready && SystemClock.elapsedRealtime() - failedAt > RETRY; }
 
-    /** Again after the caregiver may have installed the Thai voice. */
-    static void check() {
-        if (tts == null && app != null) { init(app); return; }
-        if (!started) return;
-        ready = false;
+    /** Again after the caregiver may have installed the Thai voice. A fresh start: an engine that runs already may still list what it had before. */
+    static void check(Runnable then) {
+        if (app == null) return;
+        told = then;
+        stop();
+        ready = sure = other = false;
         failedAt = -RETRY;
-        try {
-            if (tts.setLanguage(new Locale("th", "TH")) < TextToSpeech.LANG_AVAILABLE) return;
-            if (inPhone(tts.getVoice())) { ready = true; return; }
-            for (android.speech.tts.Voice v : tts.getVoices())
-                if (inPhone(v) && tts.setVoice(v) == TextToSpeech.SUCCESS) { ready = true; return; }
-        } catch (RuntimeException e) { /* an engine that can not list its voices counts as having none */ }
+        if (tts != null) { tts.shutdown(); tts = null; }
+        init(app);
     }
 
-    /** Thai, installed, and able to speak without Wi-Fi: a reminder must not depend on the internet. */
-    private static boolean inPhone(android.speech.tts.Voice v) {
-        return v != null && v.getLocale().getLanguage().equals(new Locale("th").getLanguage()) && !v.isNetworkConnectionRequired()
-            && (v.getFeatures() == null || !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
+    /** The voices are asked one by one. setLanguage() alone is not enough: it can answer "no" although an installed voice works when it is named. */
+    private static void look(String engine) {
+        ready = sure = false;
+        StringBuilder b = new StringBuilder(engine == null ? "default" : "google");
+        try {
+            int lang = tts.setLanguage(new Locale("th", "TH"));
+            b.append(" lang ").append(lang);
+            android.speech.tts.Voice maybe = null;
+            java.util.Set<android.speech.tts.Voice> all = tts.getVoices();
+            for (android.speech.tts.Voice x : all == null ? java.util.Collections.<android.speech.tts.Voice>emptySet() : all) {
+                if (!x.getLocale().getLanguage().startsWith("th")) continue; // "th", or "tha" on some engines
+                boolean net = x.isNetworkConnectionRequired(), in = x.getFeatures() == null || !x.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED);
+                b.append(net ? " net" : " local").append(in ? "+" : "-");
+                if (!net && in && !sure && tts.setVoice(x) == TextToSpeech.SUCCESS) ready = sure = true;
+                if (!net && maybe == null) maybe = x;
+            }
+            // Nothing that is surely there: still try, because a sentence that does not come out is noticed and replaced by a sound.
+            if (!ready && maybe != null && lang >= TextToSpeech.LANG_AVAILABLE) ready = tts.setVoice(maybe) == TextToSpeech.SUCCESS;
+            if (!ready && maybe == null && lang >= TextToSpeech.LANG_AVAILABLE) ready = true;
+        } catch (RuntimeException e) { b.append(" ").append(e.getClass().getSimpleName()); }
+        state = b.append(ready ? sure ? " ok" : " unsure" : " none").toString();
+        Diary.add("voice " + state);
     }
+    static boolean sure() { return pretend() || ready && sure; }
+    static String state() { return state; }
 
     /** The most time a sentence may need, in milliseconds. */
     static long longest(String text) { return 5000 + 300L * text.length(); }
@@ -95,6 +137,7 @@ final class Voice {
 
     /** Two notes for a phone without a Thai voice, so plugging in is never silent. */
     static void chime() {
+        loud();
         try {
             android.media.ToneGenerator t = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 90);
             t.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 600);
@@ -122,19 +165,37 @@ final class Voice {
     }
 
     /** General hints never talk over a call or a medicine reminder. */
-    static void hint(String text) { if (!CallHub.busy() && !ReminderService.active()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY); }
+    static void hint(String text) {
+        if (CallHub.busy() || ReminderService.active()) return;
+        loud();
+        if (ready()) say(text, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY);
+        else beep(); // never silent: the press was felt
+    }
 
-    /** One soft note first, so that the words are not missed. It is not the bell of the medicine and not the ringtone. */
-    static void notice(String text, java.util.function.BooleanSupplier still, java.util.function.Consumer<Boolean> said) {
-        if (!ready()) { chime(); said.accept(true); return; }
-        try { // the phone may be asleep: the words must not break off
-            app.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "senior:notice").acquire(12_000);
-        } catch (RuntimeException e) { /* it speaks when it wakes up */ }
+    /** Spoken words use the volume of music. The side keys turn it down easily and nobody here would find out why the phone went quiet. */
+    private static void loud() {
+        android.media.AudioManager a = app.getSystemService(android.media.AudioManager.class);
+        int max = a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+        try { if (a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 10 < max * 4) a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(max * 0.7f), 0); }
+        catch (RuntimeException e) { /* "do not disturb" forbids it */ }
+    }
+
+    private static void beep() {
         try {
             android.media.ToneGenerator t = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 55);
             t.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 250);
             MAIN.postDelayed(t::release, 600);
-        } catch (RuntimeException e) { /* the words follow all the same */ }
+        } catch (RuntimeException e) { /* no free audio track */ }
+    }
+
+    /** One soft note first, so that the words are not missed. It is not the bell of the medicine and not the ringtone. */
+    static void notice(String text, java.util.function.BooleanSupplier still, java.util.function.Consumer<Boolean> said) {
+        loud();
+        if (!ready()) { chime(); said.accept(true); return; }
+        try { // the phone may be asleep: the words must not break off
+            app.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "senior:notice").acquire(12_000);
+        } catch (RuntimeException e) { /* it speaks when it wakes up */ }
+        beep();
         MAIN.postDelayed(() -> { // during the note it may have been plugged in, or somebody may call
             if (!still.getAsBoolean()) return;
             boolean free = !CallHub.busy() && !ReminderService.active();

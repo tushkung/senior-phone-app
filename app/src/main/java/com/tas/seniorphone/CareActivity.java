@@ -58,7 +58,7 @@ public class CareActivity extends Activity {
         super.onResume();
         if (stopped > 0 && android.os.SystemClock.elapsedRealtime() - stopped > (away ? 600_000 : 120_000)) { finish(); return; } // left open: PIN again
         stopped = 0;
-        if (away && open) { away = false; Voice.check(); Reminders.scheduleAll(this); page(); }
+        if (away && open) { away = false; Voice.check(() -> { if (open && part == SOUND && !isFinishing() && !isDestroyed()) page(); }); Reminders.scheduleAll(this); page(); }
     }
 
     private void tryMedicine(int i) {
@@ -449,11 +449,15 @@ public class CareActivity extends Activity {
             s.p.edit().putString("okNumbers", other.getText().toString().trim()).apply();
             toast("บันทึกแล้ว");
         });
-        if (!Voice.ready()) {
+        if (!Voice.sure()) {
             text("เครื่องนี้ยังไม่มีเสียงพูดภาษาไทย ต่อ Wi-Fi แล้วกดปุ่มนี้ เลือกภาษาไทยเพื่อดาวน์โหลด", 16, false);
             strong("ติดตั้งเสียงพูดภาษาไทย", () -> leave(new Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), 0));
         }
-        button("ลองฟังเสียงพูด", () -> { if (Voice.ready()) Voice.hint("ทดสอบเสียงพูดภาษาไทย"); else toast("เครื่องนี้ยังไม่มีเสียงภาษาไทย"); });
+        button("ลองฟังเสียงพูด", () -> Voice.check(() -> {
+            Voice.hint("ทดสอบเสียงพูดภาษาไทย");
+            toast(Voice.sure() ? "กำลังพูด ถ้าไม่ได้ยิน ให้เพิ่มเสียงที่ปุ่มข้างเครื่อง" : Voice.ready() ? "กำลังลองพูด ถ้าได้ยินแต่เสียงติ๊ง แปลว่ายังพูดไทยไม่ได้" : "เครื่องนี้ยังไม่มีเสียงภาษาไทย");
+        }));
+        text("สถานะเสียง: " + Voice.state(), 13, false);
     }
 
     private void safety() {

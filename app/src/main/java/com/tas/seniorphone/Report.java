@@ -52,7 +52,7 @@ final class Report {
             + "\nram free " + m.availMem / 1_048_576 + "/" + m.totalMem / 1_048_576 + " MB  low " + m.lowMemory + "  storage free " + new StatFs(c.getFilesDir().getPath()).getAvailableBytes() / 1_048_576 + " MB"
             + "\nhome " + r.isRoleHeld(RoleManager.ROLE_HOME) + "  dialer " + r.isRoleHeld(RoleManager.ROLE_DIALER) + "  sim " + c.getSystemService(TelephonyManager.class).getSimState() + " (5=ready)  exact alarm " + Reminders.exact(c)
             + "\nbattery " + App.battery + "% charging " + App.charging + "  saver " + p.isPowerSaveMode() + "  unrestricted " + p.isIgnoringBatteryOptimizations(c.getPackageName())
-            + "\nthai voice " + Voice.ready() + "  volume ring " + a.getStreamVolume(AudioManager.STREAM_RING) + " alarm " + a.getStreamVolume(AudioManager.STREAM_ALARM) + " call " + a.getStreamVolume(AudioManager.STREAM_VOICE_CALL) + "  ringer mode " + a.getRingerMode() + " (2=normal)"
+            + "\nthai voice " + Voice.ready() + " (" + Voice.state() + ")  media " + a.getStreamVolume(AudioManager.STREAM_MUSIC) + "  volume ring " + a.getStreamVolume(AudioManager.STREAM_RING) + " alarm " + a.getStreamVolume(AudioManager.STREAM_ALARM) + " call " + a.getStreamVolume(AudioManager.STREAM_VOICE_CALL) + "  ringer mode " + a.getRingerMode() + " (2=normal)"
             + "\ninternet calls online " + NetLink.online() + "  microphone allowed " + NetLink.mic(c) + "\ntime zone " + java.util.TimeZone.getDefault().getID();
     }
 

@@ -63,6 +63,7 @@ final class Trouble {
         App.look();
         if (to(c) < 0) return;
         for (String s : CareActivity.problems(c)) tell(c, "เครื่องคุณพ่อ: " + s, 12);
+        if (!Voice.ready()) { tell(c, "เครื่องคุณพ่อพูดภาษาไทยไม่ได้ มีแต่เสียงติ๊ง", 24); if (!CallHub.busy() && !ReminderService.active()) Voice.check(null); }
         send(c);
     }
 }
