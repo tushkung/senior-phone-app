@@ -1,0 +1,164 @@
+รายงานปัญหาแอป Senior Phone (repo tushkung/senior-phone-app)
+ช่วยอ่านแล้วหาสาเหตุ และแก้แอปให้ด้วย
+
+[อาการ]
+- สายเข้าไม่ขึ้น หรือไม่มีเสียง
+เล่าเพิ่ม: call [เลข] now
+เวลาที่คัดลอก: 2027-01-01 06:00
+
+[เครื่อง]
+app 0.6.1 (12)  unknown Android SDK built for x86_64  Android 12 API 31
+ram free 1117/1968 MB  low false  storage free 5610 MB
+home true  dialer true  sim 5 (5=ready)  exact alarm true
+battery 100% charging true  saver false  unrestricted false
+thai voice false (engine error -1)  media 11  volume ring 5 alarm 6 call 3  ringer mode 2 (2=normal)
+internet calls online false  microphone allowed true
+time zone Etc/UTC
+
+[การตั้งค่า]
+light false  hold 1000ms  auto speaker true  say caller true  stay on false  1669 real false
+person 1: on true  callable true  hold false  second page false  photo true  internet link false
+person 2: on true  callable true  hold true  second page false  photo true  internet link false
+person 3: on true  callable true  hold false  second page false  photo true  internet link false
+person 4: on true  callable true  hold false  second page false  photo true  internet link false
+med 1: 07:30  day 0  state 3  tries 0  recording false
+(med 0-5 = before/after morning, noon, evening; 6 bedtime; 7 eye drops. state 0 waiting 1 confirmed 2 unanswered 3 from tomorrow)
+
+[แอปเคยถูกปิดเพราะ]
+(4 crash, 5 native crash, 6 not responding, 3 low memory, 10 stopped by user)
+2027-01-01 05:58  reason 10 status 0
+2027-01-01 05:54  reason 2 status 9
+2027-01-01 05:52  reason 10 status 0
+2027-01-01 05:50  reason 10 status 0
+2027-01-01 05:48  reason 10 status 0
+2027-01-01 05:45  reason 10 status 0
+2027-01-01 05:44  reason 10 status 0
+2027-01-01 05:37  reason 10 status 0
+
+[บันทึกเหตุการณ์ล่าสุด]
+01-01 05:30:06 app start
+01-01 05:30:10 app start
+01-01 05:30:55 app start
+01-01 05:30:58 unplugged 35%
+01-01 05:31:00 battery low 15%
+01-01 05:31:03 battery low 5%
+01-01 05:31:03 battery said 5
+01-01 05:31:08 plugged in 35%
+01-01 05:31:19 app start
+01-01 05:31:22 battery low 15%
+01-01 05:31:22 notice
+01-01 05:31:22 battery said 20
+01-01 05:31:29 battery low 4%
+01-01 05:31:30 notice
+01-01 05:31:30 battery said 5
+01-01 05:31:48 notice
+01-01 05:31:48 battery said 5
+01-01 05:31:49 plugged in 4%
+01-01 05:32:08 app start
+01-01 05:32:32 unplugged 100%
+01-01 05:32:41 app start
+01-01 05:32:51 app start
+01-01 05:33:29 dial asked
+01-01 05:33:29 call 1 added state 9 family
+01-01 05:33:29 sound route 8
+01-01 05:33:30 call 1 state 1
+01-01 05:33:32 call 1 state 4
+01-01 05:33:33 pressed hang up
+01-01 05:33:33 call 1 state 10
+01-01 05:33:33 call 1 state 7
+01-01 05:33:33 call 1 ended cause 2
+01-01 05:33:33 app start
+01-01 05:35:38 app start
+01-01 05:37:00 med 0 day 20270101 state 0 tries 0
+01-01 05:37:00 med 0 day 20270101 state 0 tries 1
+01-01 05:37:00 tells med 0 without voice
+01-01 05:37:06 med 0 day 20270101 state 1 tries 1
+01-01 05:37:08 app start
+01-01 05:39:00 med 0 day 20270101 state 0 tries 0
+01-01 05:39:00 med 0 day 20270101 state 0 tries 1
+01-01 05:39:00 tells med 0 without voice
+01-01 05:39:03 call 1 added state 2 family
+01-01 05:39:03 sound route 8
+01-01 05:39:07 pressed refuse
+01-01 05:39:07 call 1 state 7
+01-01 05:39:07 call 1 ended cause 6
+01-01 05:44:03 med 0 day 20270101 state 0 tries 2
+01-01 05:44:03 asks about med 0 without voice
+01-01 05:44:07 med 0 day 20270101 state 1 tries 2
+01-01 05:44:11 app start
+01-01 05:44:13 med 0 day 20270101 state 0 tries 0
+01-01 05:44:13 med 0 day 20270101 state 0 tries 1
+01-01 05:44:13 tells med 0 without voice
+01-01 05:44:22 med 0 day 20270101 state 1 tries 1
+01-01 05:44:24 med 1 day 20270101 state 0 tries 0
+01-01 05:44:24 med 1 day 20270101 state 0 tries 1
+01-01 05:44:24 tells med 1 without voice
+01-01 05:44:34 med 1 day 20270101 state 1 tries 1
+01-01 05:44:36 med 2 day 20270101 state 0 tries 0
+01-01 05:44:36 med 2 day 20270101 state 0 tries 1
+01-01 05:44:36 tells med 2 without voice
+01-01 05:44:45 med 2 day 20270101 state 1 tries 1
+01-01 05:44:47 med 3 day 20270101 state 0 tries 0
+01-01 05:44:47 med 3 day 20270101 state 0 tries 1
+01-01 05:44:47 tells med 3 without voice
+01-01 05:44:57 med 3 day 20270101 state 1 tries 1
+01-01 05:44:59 med 4 day 20270101 state 0 tries 0
+01-01 05:44:59 med 4 day 20270101 state 0 tries 1
+01-01 05:44:59 tells med 4 without voice
+01-01 05:45:09 med 4 day 20270101 state 1 tries 1
+01-01 05:45:11 med 5 day 20270101 state 0 tries 0
+01-01 05:45:11 med 5 day 20270101 state 0 tries 1
+01-01 05:45:11 tells med 5 without voice
+01-01 05:45:20 med 5 day 20270101 state 1 tries 1
+01-01 05:45:22 med 6 day 20270101 state 0 tries 0
+01-01 05:45:22 med 6 day 20270101 state 0 tries 1
+01-01 05:45:22 tells med 6 without voice
+01-01 05:45:32 med 6 day 20270101 state 1 tries 1
+01-01 05:45:34 med 7 day 20270101 state 0 tries 0
+01-01 05:45:34 med 7 day 20270101 state 0 tries 1
+01-01 05:45:34 tells med 7 without voice
+01-01 05:45:44 med 7 day 20270101 state 1 tries 1
+01-01 05:45:46 trial of med 1 without voice
+01-01 05:45:54 app start
+01-01 05:47:00 med 1 day 20270101 state 0 tries 0
+01-01 05:47:00 med 1 day 20270101 state 0 tries 1
+01-01 05:47:00 tells med 1
+01-01 05:47:46 med 1 day 20270101 state 0 tries 2
+01-01 05:47:46 asks about med 1
+01-01 05:47:54 dial asked
+01-01 05:47:54 call 1 added state 9 family
+01-01 05:47:54 sound route 8
+01-01 05:47:54 call 1 state 1
+01-01 05:47:56 call 1 state 4
+01-01 05:47:57 pressed hang up
+01-01 05:47:57 call 1 state 10
+01-01 05:47:57 call 1 state 7
+01-01 05:47:57 call 1 ended cause 2
+01-01 05:48:09 med 1 day 20270101 state 0 tries 3
+01-01 05:48:09 asks about med 1
+01-01 05:48:15 med 1 day 20270101 state 1 tries 3
+01-01 05:48:17 med 1 alarm not needed
+01-01 05:48:25 app start
+01-01 05:50:00 med 1 day 20270101 state 0 tries 0
+01-01 05:50:00 med 1 day 20270101 state 0 tries 1
+01-01 05:50:00 tells med 1
+01-01 05:50:04 app start
+01-01 05:52:00 med 1 day 20270101 state 0 tries 1
+01-01 05:52:00 med 1 day 20270101 state 0 tries 2
+01-01 05:52:00 asks about med 1
+01-01 05:52:09 med 1 day 20270101 state 1 tries 2
+01-01 05:52:13 app start
+01-01 05:54:00 med 1 day 20270101 state 0 tries 0
+01-01 05:54:00 med 1 day 20270101 state 0 tries 1
+01-01 05:54:00 tells med 1
+01-01 05:54:04 app start
+01-01 05:54:19 med 1 day 20270101 state 0 tries 2
+01-01 05:54:19 asks about med 1
+01-01 05:55:57 med 1 day 20270101 state 0 tries 3
+01-01 05:55:57 asks about med 1
+01-01 05:57:20 med 1 day 20270101 state 2 tries 3
+01-01 05:58:05 med 1 day 20270101 state 1 tries 3
+01-01 05:58:10 app start
+01-01 05:59:23 med 1 set to 07:30
+01-01 05:59:23 med 1 day 0 state 3 tries 0
+01-01 05:59:27 trial of med 1 without voice

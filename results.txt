@@ -1,0 +1,17 @@
+PASS first run shows a setup button
+PASS gets the phone app role
+PASS gets the home role
+PASS home button opens our page
+PASS battery bar follows level and plug
+PASS low battery is said again until plugged in
+PASS stays lit on the charger, dims at night, first tap only lights
+PASS medicine reminder wakes the screen and stops when pressed
+PASS a call interrupts the reminder, which comes back five minutes later
+PASS eight medicine pictures, a trial leaves no trace
+PASS unanswered medicine repeats safely, a confirmed dose never returns
+PASS a moved medicine time never says take it twice
+PASS medicine survives a crash, asks three times, takes a late answer
+PASS six settings groups, back goes one step
+PASS the problem report helps and gives nobody away
+PASS no crash before the restart
+PASS no crash
