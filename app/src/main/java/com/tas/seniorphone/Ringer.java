@@ -56,7 +56,7 @@ final class Ringer {
         AudioManager am = c.getSystemService(AudioManager.class);
         if (am.getRingerMode() != AudioManager.RINGER_MODE_SILENT) {
             Vibrator v = c.getSystemService(Vibrator.class);
-            if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 1200}, 0), RING);
+            if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 1200}, 0), Ui.FELT);
         }
         try { // a new one each time: a stopped Ringtone does not reliably play again
             tune = RingtoneManager.getRingtone(c, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));

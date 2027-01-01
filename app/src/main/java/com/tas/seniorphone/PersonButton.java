@@ -15,7 +15,7 @@ class PersonButton extends LinearLayout {
     private final Runnable call, tooShort;
     private final Paint fill = new Paint();
     private long started;
-    private final Runnable done = () -> { started = 0; invalidate(); Ui.buzz(getContext(), 120); fire(); };
+    private final Runnable done = () -> { started = 0; invalidate(); Ui.buzz(getContext(), 300); fire(); };
 
     PersonButton(Context c, int holdMs, Runnable call, Runnable tooShort) {
         super(c);

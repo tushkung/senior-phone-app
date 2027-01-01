@@ -192,8 +192,13 @@ final class Ui {
         f.requestApplyInsets();
     }
 
+    /** Felt as strongly as an alarm: Android leaves out weaker kinds when a switch in its settings is off, when it saves battery, or from a service. */
+    static final android.media.AudioAttributes FELT = new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+
+    /** Small motors need about a tenth of a second before a hand feels anything. */
     static void buzz(Context c, int ms) {
         Vibrator v = c.getSystemService(Vibrator.class);
-        if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
+        if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createOneShot(Math.max(ms, 100), v.hasAmplitudeControl() ? 255 : VibrationEffect.DEFAULT_AMPLITUDE), FELT);
     }
 }
