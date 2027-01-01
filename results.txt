@@ -1,0 +1,17 @@
+PASS first run shows a setup button
+PASS gets the phone app role
+PASS gets the home role
+PASS home button opens our page
+PASS family app takes the code and sees the other phone
+PASS elder calls over the internet, talks, hangs up
+PASS family calls over the internet, elder answers
+PASS a second person on the family phone
+PASS a refused internet call is not repeated by SIM
+PASS only known numbers ring, others are told to the main phone
+PASS nobody there: the SIM call follows by itself
+PASS troubles of the elder phone reach the main phone
+PASS a silent elder phone is told to the main phone
+PASS family app goes on by SIM by itself
+PASS without the server calls go by SIM at once; messages are unreadable
+PASS no crash before the restart
+PASS no crash
