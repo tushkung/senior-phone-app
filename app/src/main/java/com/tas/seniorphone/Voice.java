@@ -75,6 +75,7 @@ final class Voice {
     /** Again after the caregiver may have installed the Thai voice. A fresh start: an engine that runs already may still list what it had before. */
     static void check(Runnable then) {
         if (app == null) return;
+        if (CallHub.busy() || ReminderService.active()) { if (then != null) then.run(); return; } // never cuts off a caller's name or a medicine reminder
         told = then;
         stop();
         ready = sure = other = false;
@@ -106,7 +107,7 @@ final class Voice {
         state = b.append(ready ? sure ? " ok" : " unsure" : " none").toString();
         Diary.add("voice " + state);
     }
-    static boolean sure() { return pretend() || ready && sure; }
+    static boolean sure() { return pretend() || ready() && sure; }
     static String state() { return state; }
 
     /** The most time a sentence may need, in milliseconds. */
