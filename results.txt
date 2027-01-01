@@ -1,0 +1,82 @@
+PASS first run shows a setup button
+PASS caregiver PIN and one-file setup
+PASS gets the phone app role
+PASS gets the home role
+PASS home button opens our page
+PASS all buttons fit on one screen
+PASS back stays on home
+PASS tap calls that person and shows the call page
+PASS speaker is on by itself
+PASS speaker button turns off and on
+PASS 1669 stays reachable during a call
+PASS hang up ends the call and returns home
+PASS without a SIM no call page opens
+PASS short tap on a hold button does not call
+PASS press and hold calls once
+PASS rapid taps make one call
+PASS incoming call with the screen off: photo page, answer, hang up
+PASS incoming call while locked with a PIN
+PASS leaving a ringing call shows a pop-up, returning removes it
+PASS a failing voice leaves the phone ringing
+PASS volume key quiets one call, the next one rings
+PASS ringtone and spoken name take turns and stop when answered
+PASS unknown caller is not shown as family, can be refused
+PASS second call can be refused without losing the first
+PASS 1669 needs two steps and never calls in test mode
+PASS layout B fits on one screen
+PASS others sit one step in, layout A
+PASS others sit one step in, layout B
+PASS one person in front, three behind, everything but him needs a hold
+PASS no crash before the restart
+PASS after a restart our page opens and calls still arrive
+PASS page fits below a camera notch
+PASS no crash
+dRuntime: 	at com.android.systemui.statusbar.events.PrivacyDotViewController.initialize(Unknown Source:13)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.setupDecorations(ScreenDecorations.java:315)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.startOnScreenDecorationsThread(ScreenDecorations.java:252)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.$r8$lambda$bRx4s-frKyGv-SmpobluoualBbQ(Unknown Source:0)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations$$ExternalSyntheticLambda2.run(Unknown Source:2)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:938)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:288)
+01-01 05:44:33.368  4347  4405 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: FATAL EXCEPTION: ScreenDecorations
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: Process: com.android.systemui, PID: 4407
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: java.lang.NullPointerException: Parameter specified as non-null is null: method kotlin.jvm.internal.Intrinsics.checkNotNullParameter, parameter topLeft
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at com.android.systemui.statusbar.events.PrivacyDotViewController.initialize(Unknown Source:13)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.setupDecorations(ScreenDecorations.java:315)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.startOnScreenDecorationsThread(ScreenDecorations.java:252)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.$r8$lambda$bRx4s-frKyGv-SmpobluoualBbQ(Unknown Source:0)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations$$ExternalSyntheticLambda2.run(Unknown Source:2)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:938)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:288)
+01-01 05:44:33.651  4407  4464 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: FATAL EXCEPTION: ScreenDecorations
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: Process: com.android.systemui, PID: 4465
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: java.lang.NullPointerException: Parameter specified as non-null is null: method kotlin.jvm.internal.Intrinsics.checkNotNullParameter, parameter topLeft
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at com.android.systemui.statusbar.events.PrivacyDotViewController.initialize(Unknown Source:13)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.setupDecorations(ScreenDecorations.java:315)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.startOnScreenDecorationsThread(ScreenDecorations.java:252)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.$r8$lambda$bRx4s-frKyGv-SmpobluoualBbQ(Unknown Source:0)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations$$ExternalSyntheticLambda2.run(Unknown Source:2)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:938)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:288)
+01-01 05:44:33.937  4465  4523 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: FATAL EXCEPTION: ScreenDecorations
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: Process: com.android.systemui, PID: 4524
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: java.lang.NullPointerException: Parameter specified as non-null is null: method kotlin.jvm.internal.Intrinsics.checkNotNullParameter, parameter bottomLeft
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at com.android.systemui.statusbar.events.PrivacyDotViewController.initialize(Unknown Source:24)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.setupDecorations(ScreenDecorations.java:315)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.startOnScreenDecorationsThread(ScreenDecorations.java:252)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations.$r8$lambda$bRx4s-frKyGv-SmpobluoualBbQ(Unknown Source:0)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at com.android.systemui.ScreenDecorations$$ExternalSyntheticLambda2.run(Unknown Source:2)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:938)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:288)
+01-01 05:44:34.409  4524  4594 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:67)
